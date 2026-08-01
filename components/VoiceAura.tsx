@@ -1,12 +1,5 @@
 "use client";
 
-import {
-  Check,
-  LoaderCircle,
-  Mic,
-  MicOff,
-  Volume2,
-} from "lucide-react";
 import { useEffect, useRef, type MutableRefObject } from "react";
 
 export type AuraPhase =
@@ -26,15 +19,20 @@ type VoiceAuraProps = {
 };
 
 const PHASE_COLORS: Record<AuraPhase, [number, number, number]> = {
-  connecting: [106, 117, 132],
-  listening: [39, 177, 155],
-  thinking: [103, 102, 220],
-  speaking: [238, 116, 90],
-  ended: [111, 124, 128],
-  complete: [44, 152, 111],
-  error: [205, 91, 75],
+  connecting: [112, 118, 174],
+  listening: [22, 139, 116],
+  thinking: [111, 105, 186],
+  speaking: [206, 96, 76],
+  ended: [113, 126, 126],
+  complete: [37, 139, 103],
+  error: [190, 79, 64],
 };
 
+/**
+ * A horizontal, audio-reactive wave inspired by LiveKit's voice-agent Wave UI.
+ * It reuses the app's existing Web Audio analysers, so the voice transport stays
+ * unchanged while the speaking/listening state becomes easier to read at a glance.
+ */
 export function VoiceAura({
   phase,
   muted = false,
@@ -69,91 +67,66 @@ export function VoiceAura({
       const bounds = canvas.getBoundingClientRect();
       const width = bounds.width;
       const height = bounds.height;
-      const centerX = width / 2;
       const centerY = height / 2;
-      const analyser = phase === "speaking" ? outputAnalyser.current : inputAnalyser.current;
+      const usingOutput = phase === "speaking";
+      const analyser = usingOutput ? outputAnalyser.current : inputAnalyser.current;
+      const inputIsMuted = muted && !usingOutput;
 
       let rawLevel = 0;
-      if (analyser && !muted) {
+      if (analyser && !inputIsMuted) {
         if (frequencyData.length !== analyser.frequencyBinCount) {
           frequencyData = new Uint8Array(analyser.frequencyBinCount);
         }
         analyser.getByteFrequencyData(frequencyData);
-        const usefulBins = Math.max(1, Math.floor(frequencyData.length * 0.58));
+        const usefulBins = Math.max(1, Math.floor(frequencyData.length * 0.56));
         let energy = 0;
         for (let index = 0; index < usefulBins; index += 1) {
           const normalized = frequencyData[index] / 255;
           energy += normalized * normalized;
         }
-        rawLevel = Math.min(1, Math.sqrt(energy / usefulBins) * 2.15);
+        rawLevel = Math.min(1, Math.sqrt(energy / usefulBins) * 2.25);
       }
 
-      const idleEnergy = phase === "thinking" || phase === "connecting" ? 0.08 : 0.035;
-      smoothedLevel += (Math.max(rawLevel, idleEnergy) - smoothedLevel) * 0.14;
+      const restingEnergy = inputIsMuted || phase === "ended" || phase === "complete"
+        ? 0.018
+        : phase === "thinking" || phase === "connecting"
+          ? 0.11
+          : 0.045;
+      smoothedLevel += (Math.max(rawLevel, restingEnergy) - smoothedLevel) * 0.14;
+
       const [red, green, blue] = PHASE_COLORS[phase];
       const clock = reduceMotion ? 0 : time / 1000;
-      const baseRadius = Math.min(width, height) * 0.19;
+      const barCount = Math.max(34, Math.min(76, Math.floor(width / 8)));
+      const spacing = width / barCount;
+      const maxBarHeight = Math.max(16, height * 0.64);
 
       context.clearRect(0, 0, width, height);
+      context.strokeStyle = `rgba(${red}, ${green}, ${blue}, 0.12)`;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(0, centerY);
+      context.lineTo(width, centerY);
+      context.stroke();
 
-      const glow = context.createRadialGradient(
-        centerX,
-        centerY,
-        baseRadius * 0.15,
-        centerX,
-        centerY,
-        baseRadius * 2.35,
-      );
-      glow.addColorStop(0, `rgba(${red}, ${green}, ${blue}, ${0.22 + smoothedLevel * 0.2})`);
-      glow.addColorStop(0.48, `rgba(${red}, ${green}, ${blue}, 0.08)`);
-      glow.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
-      context.fillStyle = glow;
-      context.fillRect(0, 0, width, height);
-
-      for (let layer = 4; layer >= 0; layer -= 1) {
-        const radius = baseRadius * (0.9 + layer * 0.17);
-        const movement = 3 + smoothedLevel * (20 - layer * 1.8);
-        context.beginPath();
-        for (let step = 0; step <= 180; step += 1) {
-          const angle = (step / 180) * Math.PI * 2;
-          const ripple =
-            Math.sin(angle * 3 + clock * (1.05 + layer * 0.08)) * movement * 0.48 +
-            Math.sin(angle * 7 - clock * 1.45 + layer) * movement * 0.22 +
-            Math.cos(angle * 2 + clock * 0.55) * movement * 0.18;
-          const currentRadius = radius + ripple;
-          const x = centerX + Math.cos(angle) * currentRadius;
-          const y = centerY + Math.sin(angle) * currentRadius;
-          if (step === 0) context.moveTo(x, y);
-          else context.lineTo(x, y);
-        }
-        context.closePath();
-        context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${0.018 + layer * 0.013})`;
-        context.fill();
-        context.strokeStyle = `rgba(${red}, ${green}, ${blue}, ${0.16 - layer * 0.018})`;
-        context.lineWidth = layer === 0 ? 1.7 : 1;
-        context.stroke();
-      }
-
-      const barCount = 54;
       for (let index = 0; index < barCount; index += 1) {
-        const angle = (index / barCount) * Math.PI * 2 - Math.PI / 2;
-        const sample = frequencyData.length
-          ? frequencyData[Math.floor((index / barCount) * frequencyData.length * 0.52)] / 255
-          : 0;
-        const barEnergy = muted ? 0 : Math.max(sample, smoothedLevel * 0.36);
-        const inner = baseRadius * 1.3;
-        const length = 3 + barEnergy * 17;
+        const sampleIndex = Math.min(
+          frequencyData.length - 1,
+          Math.floor((index / barCount) * frequencyData.length * 0.52),
+        );
+        const sample = analyser && !inputIsMuted ? frequencyData[sampleIndex] / 255 : 0;
+        const envelope = 0.34 + Math.sin((index / Math.max(1, barCount - 1)) * Math.PI) * 0.66;
+        const motion = reduceMotion
+          ? 0.35
+          : 0.35 + (Math.sin(index * 0.58 + clock * 3.15) + 1) * 0.16;
+        const energy = Math.min(1, sample * 1.2 + smoothedLevel * motion);
+        const barHeight = 3 + maxBarHeight * envelope * energy;
+        const x = spacing * index + spacing / 2;
+
         context.beginPath();
-        context.moveTo(
-          centerX + Math.cos(angle) * inner,
-          centerY + Math.sin(angle) * inner,
-        );
-        context.lineTo(
-          centerX + Math.cos(angle) * (inner + length),
-          centerY + Math.sin(angle) * (inner + length),
-        );
-        context.strokeStyle = `rgba(${red}, ${green}, ${blue}, ${0.18 + barEnergy * 0.55})`;
-        context.lineWidth = 2;
+        context.moveTo(x, centerY - barHeight / 2);
+        context.lineTo(x, centerY + barHeight / 2);
+        context.strokeStyle = `rgba(${red}, ${green}, ${blue}, ${0.28 + energy * 0.68})`;
+        context.lineWidth = Math.max(2, Math.min(4, spacing * 0.42));
         context.lineCap = "round";
         context.stroke();
       }
@@ -171,15 +144,6 @@ export function VoiceAura({
   return (
     <div className={`voice-aura voice-aura-${phase}`} aria-hidden="true">
       <canvas ref={canvasRef} />
-      <span className="voice-aura-core">
-        {muted ? <MicOff size={24} /> : phase === "speaking" ? (
-          <Volume2 size={25} />
-        ) : phase === "complete" ? (
-          <Check size={26} />
-        ) : phase === "thinking" || phase === "connecting" ? (
-          <LoaderCircle size={24} className="spin" />
-        ) : <Mic size={24} />}
-      </span>
     </div>
   );
 }

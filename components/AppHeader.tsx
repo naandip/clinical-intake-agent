@@ -5,9 +5,9 @@ export function AppHeader({ minimal = false }: { minimal?: boolean }) {
   return (
     <header className="app-header">
       <div className="page-shell header-inner">
-        <Link href="/" className="brand" aria-label="Nursai home">
+        <Link href="/" className="brand" aria-label="Ditto home">
           <span className="brand-mark"><Activity size={22} strokeWidth={2.4} /></span>
-          <span>Nursai</span>
+          <span>Ditto</span>
           <span className="brand-beta">pilot</span>
         </Link>
         {!minimal && (

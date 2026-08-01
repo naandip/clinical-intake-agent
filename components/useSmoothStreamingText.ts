@@ -17,6 +17,7 @@ export type SmoothStreamingText = {
  */
 export function useSmoothStreamingText(
   charactersPerSecond = 46,
+  adaptiveCatchUp = true,
 ): SmoothStreamingText {
   const [text, setText] = useState("");
   const targetRef = useRef("");
@@ -39,8 +40,9 @@ export function useSmoothStreamingText(
       return;
     }
 
-    const catchUpMultiplier =
-      remaining > 90 ? 5 : remaining > 48 ? 3.2 : remaining > 22 ? 1.8 : 1;
+    const catchUpMultiplier = adaptiveCatchUp
+      ? remaining > 90 ? 5 : remaining > 48 ? 3.2 : remaining > 22 ? 1.8 : 1
+      : 1;
     characterBudgetRef.current += elapsed * charactersPerSecond * catchUpMultiplier;
     const characterCount = Math.floor(characterBudgetRef.current);
 
@@ -55,7 +57,7 @@ export function useSmoothStreamingText(
     }
 
     frameRef.current = window.requestAnimationFrame(animateRef.current);
-  }, [charactersPerSecond]);
+  }, [adaptiveCatchUp, charactersPerSecond]);
 
   useEffect(() => {
     animateRef.current = animate;

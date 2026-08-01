@@ -6,20 +6,29 @@ import {
   AudioLines,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
   ClipboardCheck,
-  Headphones,
+  Edit3,
+  Keyboard,
   LockKeyhole,
+  LoaderCircle,
   Mic,
   MicOff,
-  PhoneOff,
-  RefreshCw,
+  Pause,
+  Play,
   ShieldCheck,
   Sparkles,
+  Square,
+  Volume2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  getMissingRequiredIntakeFields,
   INTAKE_FIELD_DEFINITIONS,
   INTAKE_FIELD_MAP,
+  REQUIRED_INTAKE_FIELD_KEYS,
   type IntakeChange,
   type IntakeFieldKey,
   type Patient,
@@ -32,9 +41,11 @@ import {
 
 type VoicePhase = "idle" | AuraPhase;
 type Speaker = "patient" | "agent";
+type SessionMode = "voice" | "text";
 
 type SessionTurn = {
   id: string;
+  entryId: string;
   speaker: Speaker;
   text: string;
 };
@@ -42,6 +53,7 @@ type SessionTurn = {
 type RealtimeEvent = {
   type?: string;
   delta?: string;
+  text?: string;
   transcript?: string;
   item_id?: string;
   response_id?: string;
@@ -54,14 +66,119 @@ type RealtimeEvent = {
 };
 
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
-  connecting: { label: "Joining your intake", detail: "Setting up a private voice session" },
-  listening: { label: "Listening", detail: "Take your time—I won’t rush you" },
-  thinking: { label: "Got it", detail: "Preparing the next helpful question" },
-  speaking: { label: "Nursai is speaking", detail: "You can interrupt at any time" },
-  ended: { label: "Conversation paused", detail: "Everything captured so far is saved" },
-  complete: { label: "Intake ready", detail: "Your care team can review it now" },
-  error: { label: "Connection interrupted", detail: "Your captured notes are still safe" },
+  connecting: { label: "Getting things ready", detail: "This should only take a moment" },
+  listening: { label: "Your turn", detail: "Go ahead when you’re ready" },
+  thinking: { label: "Updating your intake", detail: "" },
+  speaking: { label: "Ditto is speaking", detail: "You can interrupt at any time" },
+  ended: { label: "Conversation paused", detail: "Your answers so far are saved" },
+  complete: { label: "All done", detail: "Your intake is ready to review" },
+  error: { label: "Connection paused", detail: "Your answers so far are saved" },
 };
+
+const ESSENTIAL_FIELD_KEYS = new Set<IntakeFieldKey>(REQUIRED_INTAKE_FIELD_KEYS);
+
+const PATIENT_SECTION_LABELS: Record<string, string> = {
+  Identity: "About you",
+  "Current concern": "Today’s visit",
+  "Health history": "Health background",
+};
+
+const PATIENT_TYPED_VISIT_FIELD_KEYS = new Set<IntakeFieldKey>([
+  "reason_for_visit",
+  "symptom_onset",
+  "severity",
+  "associated_symptoms",
+]);
+
+type DisplayField = {
+  key: IntakeFieldKey;
+  label: string;
+  value: string;
+  required: boolean;
+  certainty?: IntakeChange["certainty"];
+};
+
+function IntakeChecklist({
+  groups,
+  recentFields,
+  preview = false,
+  onEdit,
+  selectedFieldKey,
+}: {
+  groups: Record<string, DisplayField[]>;
+  recentFields: Set<IntakeFieldKey>;
+  preview?: boolean;
+  onEdit?: (field: DisplayField) => void;
+  selectedFieldKey?: IntakeFieldKey | null;
+}) {
+  return (
+    <div className={`intake-checklist ${preview ? "is-preview" : "is-editable"}`}>
+      {Object.entries(groups).map(([section, fields]) => {
+        const visibleFields = preview && section === "Current concern" ? fields.slice(0, 4) : fields;
+
+        return (
+          <section
+            className={`intake-checklist-section ${section === "Current concern" ? "is-todays-visit" : ""}`}
+            key={section}
+          >
+            <div className="intake-checklist-section-heading">
+              <h3>{PATIENT_SECTION_LABELS[section] || section}</h3>
+            </div>
+            <div className="intake-field-grid">
+              {visibleFields.map((field) => {
+                const captured = Boolean(field.value.trim());
+                const needsCheck = captured && field.certainty === "uncertain";
+                const content = (
+                  <>
+                    {!preview && (
+                      <span className="intake-field-icon" aria-hidden="true">
+                        {captured ? <CheckCircle2 size={17} /> : <Circle size={17} />}
+                      </span>
+                    )}
+                    <span className="intake-field-copy">
+                      <strong>
+                        {field.label}
+                        {field.required && (
+                          <>
+                            <span className="intake-required-star" aria-hidden="true">*</span>
+                            <span className="sr-only"> required</span>
+                          </>
+                        )}
+                      </strong>
+                      {captured && <small className="has-value">{field.value}</small>}
+                    </span>
+                    {onEdit && <Edit3 className="intake-field-edit" size={13} aria-hidden="true" />}
+                    {needsCheck && <span className="intake-field-check">Check</span>}
+                  </>
+                );
+
+                return onEdit ? (
+                  <button
+                    type="button"
+                    className={`intake-field-row ${captured ? "is-captured" : "is-empty"} ${field.required ? "is-essential" : ""} ${recentFields.has(field.key) ? "just-captured" : ""} ${selectedFieldKey === field.key ? "is-editing" : ""}`}
+                    key={field.key}
+                    onClick={() => onEdit(field)}
+                    aria-label={captured ? `Edit ${field.label}: ${field.value}` : `Fill in ${field.label}`}
+                    aria-controls="intake-field-editor"
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div
+                    className={`intake-field-row ${captured ? "is-captured" : "is-empty"} ${field.required ? "is-essential" : ""}`}
+                    key={field.key}
+                  >
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
 
 function parseJson<T>(value: string | undefined, fallback: T): T {
   if (!value) return fallback;
@@ -123,6 +240,25 @@ function withOptimisticChanges(patient: Patient, changes: IntakeChange[]): Patie
   };
 }
 
+function buildPatientReview(patient: Patient) {
+  const fields = new Map(patient.fields.map((field) => [field.fieldKey, field.value.trim()]));
+  const summary = [
+    fields.get("reason_for_visit") && `Reason for visit: ${fields.get("reason_for_visit")}`,
+    fields.get("symptom_onset") && `Onset: ${fields.get("symptom_onset")}`,
+    fields.get("severity") && `Severity: ${fields.get("severity")}`,
+    fields.get("associated_symptoms") && `Other symptoms: ${fields.get("associated_symptoms")}`,
+    fields.get("medications") && `Medications: ${fields.get("medications")}`,
+    fields.get("allergies") && `Allergies: ${fields.get("allergies")}`,
+  ].filter(Boolean).join(". ");
+
+  return {
+    summary: summary || "Patient-completed intake is ready for clinician review.",
+    suggestedSpecialty: "Primary care",
+    routingReason: "Required intake details are complete and ready for clinician review.",
+    urgency: patient.urgency,
+  };
+}
+
 export function PatientIntake() {
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -134,7 +270,18 @@ export function PatientIntake() {
   });
   const [error, setError] = useState("");
   const [micMuted, setMicMuted] = useState(false);
+  const [sessionMode, setSessionMode] = useState<SessionMode>("voice");
+  const [showTranscriptHistory, setShowTranscriptHistory] = useState(false);
   const [recentFields, setRecentFields] = useState<Set<IntakeFieldKey>>(new Set());
+  const [switchingToVoice, setSwitchingToVoice] = useState(false);
+  const [editingFieldKey, setEditingFieldKey] = useState<IntakeFieldKey | null>(null);
+  const [fieldDraft, setFieldDraft] = useState("");
+  const [fieldSaving, setFieldSaving] = useState(false);
+  const [editingTranscriptId, setEditingTranscriptId] = useState<string | null>(null);
+  const [transcriptDraft, setTranscriptDraft] = useState("");
+  const [transcriptSaving, setTranscriptSaving] = useState(false);
+  const [finishingIntake, setFinishingIntake] = useState(false);
+  const [sessionPaused, setSessionPaused] = useState(false);
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
@@ -150,9 +297,22 @@ export function PatientIntake() {
   const completedRef = useRef(false);
   const processedCallsRef = useRef(new Set<string>());
   const savedTranscriptRef = useRef(new Set<string>());
+  const transcriptEntryIdsRef = useRef(new Map<string, string>());
+  const transcriptSavePromisesRef = useRef(new Map<string, Promise<void>>());
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
   const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
+  const fieldInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const genderSelectRef = useRef<HTMLSelectElement | null>(null);
+  const intakePanelRef = useRef<HTMLElement | null>(null);
+  const pendingAgentTranscriptRef = useRef<{ id: string; text: string } | null>(null);
+  const agentAudioStateRef = useRef<"waiting" | "playing" | "stopped">("waiting");
+  const agentTranscriptFinalRef = useRef(false);
+  const agentTranscriptFallbackTimerRef = useRef<number | null>(null);
+  const queuedFormMessagesRef = useRef<string[]>([]);
+  const sessionPausedRef = useRef(false);
+  const responseNeededAfterPauseRef = useRef(false);
+  const micMutedBeforePauseRef = useRef(false);
 
   const sendEvent = useCallback((event: Record<string, unknown>) => {
     const channel = channelRef.current;
@@ -187,7 +347,7 @@ export function PatientIntake() {
     target.current = analyser;
   }, []);
 
-  const addTurn = useCallback((speaker: Speaker, text: string, id: string) => {
+  const addTurn = useCallback((speaker: Speaker, text: string, id: string, entryId: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     const turnId = id || `${speaker}-${trimmed}`;
@@ -195,26 +355,42 @@ export function PatientIntake() {
       const existingIndex = current.findIndex((turn) => turn.id === turnId);
       if (existingIndex >= 0) {
         const next = [...current];
-        next[existingIndex] = { id: turnId, speaker, text: trimmed };
+        next[existingIndex] = { id: turnId, entryId, speaker, text: trimmed };
         return next;
       }
-      return [...current, { id: turnId, speaker, text: trimmed }].slice(-8);
+      return [...current, { id: turnId, entryId, speaker, text: trimmed }].slice(-8);
     });
   }, []);
 
   const recordTranscript = useCallback((speaker: Speaker, text: string, id: string) => {
     const patientId = patientIdRef.current;
     const trimmed = text.trim();
-    const transcriptId = `${speaker}:${id || trimmed}`;
     if (!trimmed) return;
-    addTurn(speaker, trimmed, id);
+    const turnId = id || `${speaker}-${trimmed}`;
+    const transcriptId = `${speaker}:${turnId}`;
+    const entryId = transcriptEntryIdsRef.current.get(transcriptId) || crypto.randomUUID();
+    transcriptEntryIdsRef.current.set(transcriptId, entryId);
+    addTurn(speaker, trimmed, turnId, entryId);
     if (!patientId || savedTranscriptRef.current.has(transcriptId)) return;
     savedTranscriptRef.current.add(transcriptId);
-    void fetch(`/api/patients/${encodeURIComponent(patientId)}/transcript`, {
+    const savePromise = fetch(`/api/patients/${encodeURIComponent(patientId)}/transcript`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speaker, text: trimmed }),
+      body: JSON.stringify({ entryId, speaker, text: trimmed }),
+    }).then(async (response) => {
+      if (!response.ok) {
+        const result = (await response.json()) as { error?: string };
+        throw new Error(result.error || "The transcript could not be saved.");
+      }
     });
+    transcriptSavePromisesRef.current.set(entryId, savePromise);
+    void savePromise
+      .catch(() => undefined)
+      .finally(() => {
+        if (transcriptSavePromisesRef.current.get(entryId) === savePromise) {
+          transcriptSavePromisesRef.current.delete(entryId);
+        }
+      });
   }, [addTurn]);
 
   const replyToTool = useCallback((callId: string, output: Record<string, unknown>) => {
@@ -324,6 +500,20 @@ export function PatientIntake() {
       }
     }
 
+    if (sessionPausedRef.current && (
+      type.startsWith("response.output_text.")
+      || type.startsWith("response.output_audio.")
+      || type.startsWith("response.output_audio_transcript.")
+      || type.startsWith("response.audio_transcript.")
+      || type.startsWith("output_audio_buffer.")
+    )) {
+      if (type === "output_audio_buffer.started") {
+        sendEvent({ type: "response.cancel" });
+        sendEvent({ type: "output_audio_buffer.clear" });
+      }
+      return;
+    }
+
     if (type === "input_audio_buffer.speech_started") {
       setActiveSpeaker("patient");
       setPhase("listening");
@@ -340,36 +530,93 @@ export function PatientIntake() {
       patientCaptionRef.current?.replace(transcript);
       recordTranscript("patient", transcript, event.item_id || "");
       setCaptionFinalized((current) => ({ ...current, patient: true }));
+    } else if (type === "response.output_text.delta") {
+      setActiveSpeaker("agent");
+      setCaptionFinalized((current) => ({ ...current, agent: false }));
+      if (event.delta) agentCaptionRef.current?.append(event.delta);
+    } else if (type === "response.output_text.done") {
+      const text = event.text || agentCaptionRef.current?.current() || "";
+      agentCaptionRef.current?.replace(text);
+      recordTranscript("agent", text, event.item_id || event.response_id || "");
+      setCaptionFinalized((current) => ({ ...current, agent: true }));
+      setPhase(completedRef.current ? "complete" : "listening");
     } else if (
       type === "response.output_audio_transcript.delta" ||
       type === "response.audio_transcript.delta"
     ) {
-      setActiveSpeaker("agent");
-      setPhase("speaking");
-      setCaptionFinalized((current) => current.agent
-        ? { ...current, agent: false }
-        : current);
-      if (event.delta) agentCaptionRef.current?.append(event.delta);
+      if (event.delta) {
+        agentTranscriptFinalRef.current = false;
+        const pending = pendingAgentTranscriptRef.current;
+        pendingAgentTranscriptRef.current = {
+          id: event.item_id || event.response_id || pending?.id || "",
+          text: `${pending?.text || ""}${event.delta}`,
+        };
+        if (agentAudioStateRef.current === "playing") {
+          agentCaptionRef.current?.append(event.delta);
+        }
+      }
     } else if (
       type === "response.output_audio_transcript.done" ||
       type === "response.audio_transcript.done"
     ) {
-      const transcript = event.transcript || agentCaptionRef.current?.current() || "";
-      agentCaptionRef.current?.replace(transcript);
-      recordTranscript("agent", transcript, event.item_id || event.response_id || "");
-      setCaptionFinalized((current) => ({ ...current, agent: true }));
+      const transcript = event.transcript || pendingAgentTranscriptRef.current?.text || "";
+      agentTranscriptFinalRef.current = true;
+      if (agentTranscriptFallbackTimerRef.current !== null) {
+        window.clearTimeout(agentTranscriptFallbackTimerRef.current);
+        agentTranscriptFallbackTimerRef.current = null;
+      }
+      pendingAgentTranscriptRef.current = {
+        id: event.item_id || event.response_id || pendingAgentTranscriptRef.current?.id || "",
+        text: transcript,
+      };
+      if (agentAudioStateRef.current === "playing" && !agentCaptionRef.current?.current()) {
+        agentCaptionRef.current?.replace(transcript);
+      } else if (agentAudioStateRef.current === "stopped") {
+        recordTranscript("agent", transcript, pendingAgentTranscriptRef.current.id);
+        pendingAgentTranscriptRef.current = null;
+      }
     } else if (type === "response.created") {
       setActiveSpeaker("agent");
       agentCaptionRef.current?.clear();
-      setCaptionFinalized((current) => ({ ...current, agent: false }));
+      pendingAgentTranscriptRef.current = null;
+      agentAudioStateRef.current = "waiting";
+      agentTranscriptFinalRef.current = false;
+      if (agentTranscriptFallbackTimerRef.current !== null) {
+        window.clearTimeout(agentTranscriptFallbackTimerRef.current);
+        agentTranscriptFallbackTimerRef.current = null;
+      }
+      setCaptionFinalized((current) => ({ ...current, agent: true }));
       setPhase("thinking");
     } else if (type === "output_audio_buffer.started") {
+      agentAudioStateRef.current = "playing";
       setActiveSpeaker("agent");
+      agentCaptionRef.current?.clear();
+      if (pendingAgentTranscriptRef.current?.text) {
+        agentCaptionRef.current?.replace(pendingAgentTranscriptRef.current.text);
+      }
+      setCaptionFinalized((current) => ({ ...current, agent: false }));
       setPhase("speaking");
-    } else if (type === "output_audio_buffer.stopped") {
+    } else if (type === "output_audio_buffer.stopped" || type === "output_audio_buffer.cleared") {
+      agentAudioStateRef.current = "stopped";
+      const pendingTranscript = pendingAgentTranscriptRef.current;
+      if (pendingTranscript?.text.trim() && agentTranscriptFinalRef.current) {
+        recordTranscript("agent", pendingTranscript.text, pendingTranscript.id);
+        pendingAgentTranscriptRef.current = null;
+      } else if (pendingTranscript?.text.trim()) {
+        agentTranscriptFallbackTimerRef.current = window.setTimeout(() => {
+          const fallbackTranscript = pendingAgentTranscriptRef.current;
+          if (fallbackTranscript?.text.trim()) {
+            recordTranscript("agent", fallbackTranscript.text, fallbackTranscript.id);
+            pendingAgentTranscriptRef.current = null;
+          }
+          agentTranscriptFallbackTimerRef.current = null;
+        }, 500);
+      }
+      setCaptionFinalized((current) => ({ ...current, agent: true }));
       setPhase(completedRef.current ? "complete" : "listening");
-    } else if (type === "response.done" && !responseHasTool && completedRef.current) {
-      setPhase("complete");
+    } else if (type === "response.done" && !responseHasTool) {
+      if (completedRef.current) setPhase("complete");
+      else if (sessionMode === "text") setPhase("listening");
     } else if (type === "response.function_call_arguments.done") {
       void handleToolCall(event.call_id || "", event.name || "", event.arguments || "{}");
     } else if (type === "response.output_item.done" && event.item?.type === "function_call") {
@@ -384,6 +631,8 @@ export function PatientIntake() {
   }, [
     handleToolCall,
     recordTranscript,
+    sendEvent,
+    sessionMode,
   ]);
 
   useEffect(() => {
@@ -409,6 +658,10 @@ export function PatientIntake() {
     outputAnalyserRef.current = null;
     silentGainRef.current = null;
     audioContextRef.current = null;
+    if (agentTranscriptFallbackTimerRef.current !== null) {
+      window.clearTimeout(agentTranscriptFallbackTimerRef.current);
+      agentTranscriptFallbackTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
@@ -417,11 +670,27 @@ export function PatientIntake() {
     if (phase === "complete") closeConnections();
   }, [closeConnections, phase]);
 
-  const startIntake = useCallback(async () => {
+  const startIntake = useCallback(async (
+    mode: SessionMode = "voice",
+    resumePatient?: Patient,
+  ) => {
+    closeConnections();
     setError("");
-    setTurns([]);
-    setCaptionFinalized({ patient: true, agent: false });
-    setMicMuted(false);
+    if (!resumePatient) setTurns([]);
+    setShowTranscriptHistory(false);
+    setSessionMode(mode);
+    setSessionPaused(false);
+    sessionPausedRef.current = false;
+    responseNeededAfterPauseRef.current = false;
+    micMutedBeforePauseRef.current = false;
+    setEditingFieldKey(null);
+    setFieldDraft("");
+    setEditingTranscriptId(null);
+    setTranscriptDraft("");
+    setTranscriptSaving(false);
+    setFinishingIntake(false);
+    setCaptionFinalized({ patient: true, agent: true });
+    setMicMuted(mode === "text");
     setActiveSpeaker("agent");
     patientCaptionRef.current?.clear();
     agentCaptionRef.current?.clear();
@@ -430,34 +699,56 @@ export function PatientIntake() {
     completedRef.current = false;
     processedCallsRef.current.clear();
     savedTranscriptRef.current.clear();
+    transcriptEntryIdsRef.current.clear();
+    transcriptSavePromisesRef.current.clear();
+    pendingAgentTranscriptRef.current = null;
+    agentAudioStateRef.current = "waiting";
+    agentTranscriptFinalRef.current = false;
+    if (agentTranscriptFallbackTimerRef.current !== null) {
+      window.clearTimeout(agentTranscriptFallbackTimerRef.current);
+      agentTranscriptFallbackTimerRef.current = null;
+    }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      streamRef.current = stream;
-      await attachAnalyser(stream, inputAnalyserRef);
+      let stream: MediaStream | null = null;
+      if (mode === "voice") {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        streamRef.current = stream;
+        await attachAnalyser(stream, inputAnalyserRef);
+      }
 
-      const patientResponse = await fetch("/api/patients", { method: "POST" });
-      const patientResult = await responseJson<{ patient: Patient }>(patientResponse);
-      setPatient(patientResult.patient);
-      patientIdRef.current = patientResult.patient.id;
+      let sessionPatient = resumePatient;
+      if (!sessionPatient) {
+        const patientResponse = await fetch("/api/patients", { method: "POST" });
+        const patientResult = await responseJson<{ patient: Patient }>(patientResponse);
+        sessionPatient = patientResult.patient;
+      }
+      setPatient(sessionPatient);
+      patientIdRef.current = sessionPatient.id;
 
       const tokenResponse = await fetch("/api/realtime/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patientId: patientResult.patient.id }),
+        body: JSON.stringify({ patientId: sessionPatient.id, mode }),
       });
       const tokenResult = await responseJson<{ value: string }>(tokenResponse);
       if (!tokenResult.value) throw new Error("The voice session credential was missing.");
 
       const peer = new RTCPeerConnection();
       peerRef.current = peer;
-      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      if (stream) {
+        stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      } else {
+        // Reserve an outgoing audio sender so typing-mode patients can turn on
+        // the microphone later without starting a new intake session.
+        peer.addTransceiver("audio", { direction: "sendrecv" });
+      }
       peer.ontrack = (trackEvent) => {
-        const remoteStream = trackEvent.streams[0];
+        const remoteStream = trackEvent.streams[0] || new MediaStream([trackEvent.track]);
         if (audioRef.current) audioRef.current.srcObject = remoteStream;
-        if (remoteStream) void attachAnalyser(remoteStream, outputAnalyserRef);
+        void attachAnalyser(remoteStream, outputAnalyserRef);
       };
       peer.onconnectionstatechange = () => {
         if (!endingRef.current && ["failed", "disconnected"].includes(peer.connectionState)) {
@@ -473,6 +764,18 @@ export function PatientIntake() {
       };
       channel.onopen = () => {
         setPhase("thinking");
+        const capturedContext = resumePatient?.fields
+          .filter((field) => field.value.trim())
+          .map((field) => `${field.label}: ${field.value}`)
+          .join("; ");
+        const missingRequired = resumePatient
+          ? REQUIRED_INTAKE_FIELD_KEYS.filter((key) => !resumePatient.fields.some(
+            (field) => field.fieldKey === key && field.value.trim(),
+          ))
+          : [];
+        const openingMessage = resumePatient
+          ? `The patient is resuming this intake and will answer by ${mode === "text" ? "editing the form" : "voice or editing the form"}. Already captured: ${capturedContext || "nothing yet"}. Do not ask for captured details again. ${missingRequired.length ? "Briefly welcome them back, then ask for the next missing required detail." : "Briefly welcome them back and ask what they want to correct or add."}`
+          : `The patient is ready and will answer by ${mode === "text" ? "editing the form" : "voice or editing the form"}. Begin now with your brief welcome, then ask for their full name.`;
         sendEvent({
           type: "conversation.item.create",
           item: {
@@ -480,10 +783,21 @@ export function PatientIntake() {
             role: "user",
             content: [{
               type: "input_text",
-              text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
+              text: openingMessage,
             }],
           },
         });
+        for (const queuedMessage of queuedFormMessagesRef.current) {
+          sendEvent({
+            type: "conversation.item.create",
+            item: {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: queuedMessage }],
+            },
+          });
+        }
+        queuedFormMessagesRef.current = [];
         sendEvent({ type: "response.create" });
       };
 
@@ -505,7 +819,7 @@ export function PatientIntake() {
     } catch (startError) {
       closeConnections();
       setError(
-        startError instanceof DOMException && startError.name === "NotAllowedError"
+        mode === "voice" && startError instanceof DOMException && startError.name === "NotAllowedError"
           ? "Microphone access is needed for a voice intake. Allow access and try again."
           : startError instanceof Error
             ? startError.message
@@ -515,10 +829,61 @@ export function PatientIntake() {
     }
   }, [attachAnalyser, closeConnections, sendEvent]);
 
-  const endConversation = useCallback(() => {
+  const finishForReview = useCallback(async () => {
+    const currentPatient = patient;
+    if (!currentPatient || finishingIntake) return;
+    const missingFields = getMissingRequiredIntakeFields(currentPatient.fields);
+    if (missingFields.length > 0) {
+      setError("Complete the required fields before reviewing your intake.");
+      return;
+    }
+
+    if (currentPatient.status === "ready") {
+      completedRef.current = true;
+      closeConnections();
+      setPhase("complete");
+      return;
+    }
+
+    setFinishingIntake(true);
+    setError("");
+    sendEvent({ type: "response.cancel" });
+    sendEvent({ type: "output_audio_buffer.clear" });
+    try {
+      const review = buildPatientReview(currentPatient);
+      const response = await fetch(`/api/patients/${encodeURIComponent(currentPatient.id)}/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(review),
+      });
+      const result = await responseJson<{ patient: Patient }>(response);
+      completedRef.current = true;
+      setPatient(result.patient);
+      closeConnections();
+      setPhase("complete");
+    } catch (completionError) {
+      setError(
+        completionError instanceof Error
+          ? completionError.message
+          : "Your intake could not be prepared for review.",
+      );
+    } finally {
+      setFinishingIntake(false);
+    }
+  }, [closeConnections, finishingIntake, patient, sendEvent]);
+
+  const endConversation = useCallback(async () => {
+    if (patient && getMissingRequiredIntakeFields(patient.fields).length === 0) {
+      await finishForReview();
+      return;
+    }
+    setSessionPaused(false);
+    sessionPausedRef.current = false;
+    responseNeededAfterPauseRef.current = false;
+    micMutedBeforePauseRef.current = false;
     closeConnections();
-    setPhase(completedRef.current ? "complete" : "ended");
-  }, [closeConnections]);
+    setPhase("ended");
+  }, [closeConnections, finishForReview, patient]);
 
   const resetIntake = useCallback(() => {
     closeConnections();
@@ -528,6 +893,30 @@ export function PatientIntake() {
     setCaptionFinalized({ patient: true, agent: true });
     setError("");
     setMicMuted(false);
+    setSessionMode("voice");
+    setShowTranscriptHistory(false);
+    setSwitchingToVoice(false);
+    setEditingFieldKey(null);
+    setFieldDraft("");
+    setFieldSaving(false);
+    setEditingTranscriptId(null);
+    setTranscriptDraft("");
+    setTranscriptSaving(false);
+    setFinishingIntake(false);
+    setSessionPaused(false);
+    sessionPausedRef.current = false;
+    responseNeededAfterPauseRef.current = false;
+    micMutedBeforePauseRef.current = false;
+    pendingAgentTranscriptRef.current = null;
+    agentAudioStateRef.current = "waiting";
+    agentTranscriptFinalRef.current = false;
+    if (agentTranscriptFallbackTimerRef.current !== null) {
+      window.clearTimeout(agentTranscriptFallbackTimerRef.current);
+      agentTranscriptFallbackTimerRef.current = null;
+    }
+    transcriptEntryIdsRef.current.clear();
+    transcriptSavePromisesRef.current.clear();
+    queuedFormMessagesRef.current = [];
     patientCaptionRef.current?.clear();
     agentCaptionRef.current?.clear();
     setPhase("idle");
@@ -541,90 +930,325 @@ export function PatientIntake() {
     setMicMuted(nextMuted);
   }, [micMuted]);
 
+  const togglePause = useCallback(() => {
+    const nextPaused = !sessionPausedRef.current;
+    sessionPausedRef.current = nextPaused;
+    setSessionPaused(nextPaused);
+
+    if (nextPaused) {
+      micMutedBeforePauseRef.current = micMuted;
+      streamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = false;
+      });
+      if (sessionMode === "voice") setMicMuted(true);
+      if (phase === "speaking" || phase === "thinking") {
+        responseNeededAfterPauseRef.current = true;
+        sendEvent({ type: "response.cancel" });
+        if (sessionMode === "voice") sendEvent({ type: "output_audio_buffer.clear" });
+      }
+      setPhase("listening");
+      return;
+    }
+
+    if (sessionMode === "voice") {
+      streamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = !micMutedBeforePauseRef.current;
+      });
+      setMicMuted(micMutedBeforePauseRef.current);
+    }
+    setPhase("listening");
+    if (responseNeededAfterPauseRef.current) {
+      responseNeededAfterPauseRef.current = false;
+      sendEvent({ type: "response.create" });
+    }
+  }, [micMuted, phase, sendEvent, sessionMode]);
+
+  const enableVoiceMode = useCallback(async () => {
+    const peer = peerRef.current;
+    if (!peer || peer.connectionState === "closed") {
+      setError("The conversation is no longer connected. Start a new intake to use voice.");
+      return;
+    }
+
+    setError("");
+    setSwitchingToVoice(true);
+    let stream: MediaStream | null = null;
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const track = stream.getAudioTracks()[0];
+      if (!track) throw new Error("No microphone was found.");
+
+      const audioTransceiver = peer.getTransceivers().find(
+        (transceiver) => transceiver.receiver.track.kind === "audio",
+      );
+      if (audioTransceiver) {
+        await audioTransceiver.sender.replaceTrack(track);
+      } else {
+        peer.addTrack(track, stream);
+      }
+
+      streamRef.current = stream;
+      await attachAnalyser(stream, inputAnalyserRef);
+      sendEvent({
+        type: "session.update",
+        session: { output_modalities: ["audio"] },
+      });
+      setSessionMode("voice");
+      setMicMuted(false);
+    } catch (voiceError) {
+      stream?.getTracks().forEach((track) => track.stop());
+      setError(
+        voiceError instanceof DOMException && voiceError.name === "NotAllowedError"
+          ? "Microphone access was blocked. Allow it in your browser, then choose Use voice again."
+          : voiceError instanceof Error
+            ? voiceError.message
+            : "The microphone could not be turned on.",
+      );
+    } finally {
+      setSwitchingToVoice(false);
+    }
+  }, [attachAnalyser, sendEvent]);
+
   const fieldsBySection = useMemo(() => {
     const values = new Map(patient?.fields.map((field) => [field.fieldKey, field]));
-    return INTAKE_FIELD_DEFINITIONS.reduce<Record<string, Array<{
-      key: IntakeFieldKey;
-      label: string;
-      value: string;
-    }>>>((groups, definition) => {
+    return INTAKE_FIELD_DEFINITIONS.reduce<Record<string, DisplayField[]>>((groups, definition) => {
       groups[definition.section] ??= [];
       const field = values.get(definition.key);
       groups[definition.section].push({
         key: definition.key,
-        label: definition.label,
+        label: definition.patientLabel,
         value: field?.value || "",
+        required: ESSENTIAL_FIELD_KEYS.has(definition.key),
+        certainty: field?.certainty,
       });
       return groups;
     }, {});
   }, [patient]);
 
-  const progress = patient
-    ? Math.round((patient.completedFields / patient.totalFields) * 100)
-    : 0;
+  const visibleFieldsBySection = useMemo(
+    () => Object.fromEntries(Object.entries(fieldsBySection).map(([section, fields]) => [
+      section,
+      section === "Current concern"
+        ? fields.filter((field) => PATIENT_TYPED_VISIT_FIELD_KEYS.has(field.key))
+        : fields,
+    ])),
+    [fieldsBySection],
+  );
+
+  const allDisplayFields = useMemo(
+    () => Object.values(visibleFieldsBySection).flat(),
+    [visibleFieldsBySection],
+  );
+  const editingField = editingFieldKey
+    ? allDisplayFields.find((field) => field.key === editingFieldKey) || null
+    : null;
+
+  const openFieldEditor = useCallback((field: DisplayField) => {
+    setEditingFieldKey(field.key);
+    setFieldDraft(
+      field.key === "pronouns" && !["Male", "Female", "Other"].includes(field.value)
+        ? ""
+        : field.value,
+    );
+    window.requestAnimationFrame(() => {
+      if (field.key === "pronouns") genderSelectRef.current?.focus();
+      else fieldInputRef.current?.focus();
+      if (window.matchMedia("(max-width: 900px)").matches) {
+        intakePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }, []);
+
+  const openNextFormField = useCallback(() => {
+    const nextRequiredKey = REQUIRED_INTAKE_FIELD_KEYS.find(
+      (key) => !allDisplayFields.find((field) => field.key === key)?.value.trim(),
+    );
+    const nextField = allDisplayFields.find((field) => field.key === nextRequiredKey)
+      || allDisplayFields.find((field) => !field.value.trim())
+      || allDisplayFields[0];
+    if (nextField) openFieldEditor(nextField);
+  }, [allDisplayFields, openFieldEditor]);
+
+  const saveFieldEntry = useCallback(async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = fieldDraft.trim();
+    const currentField = editingField;
+    const currentPatient = patient;
+    if (!value || !currentField || !currentPatient || fieldSaving) return;
+
+    const change: IntakeChange = {
+      field: currentField.key,
+      operation: "set",
+      value,
+      evidence: "Entered directly by the patient in the intake form.",
+      certainty: currentField.value ? "corrected" : "explicit",
+    };
+
+    setFieldSaving(true);
+    setError("");
+    setPatient(withOptimisticChanges(currentPatient, [change]));
+    setRecentFields(new Set([currentField.key]));
+
+    try {
+      const response = await fetch(`/api/patients/${encodeURIComponent(currentPatient.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ changes: [change] }),
+      });
+      const result = await responseJson<{ patient: Patient }>(response);
+      setPatient(result.patient);
+      setEditingFieldKey(null);
+      setFieldDraft("");
+      window.setTimeout(() => setRecentFields(new Set()), 1800);
+
+      const formMessage = `I entered ${currentField.label} in the intake form: ${value}`;
+      if (channelRef.current?.readyState === "open") {
+        if (phase === "speaking" && !sessionPausedRef.current) {
+          sendEvent({ type: "response.cancel" });
+        }
+        setActiveSpeaker("patient");
+        setCaptionFinalized({ patient: true, agent: true });
+        if (!sessionPausedRef.current) setPhase("thinking");
+        agentCaptionRef.current?.clear();
+        sendEvent({
+          type: "conversation.item.create",
+          item: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: formMessage }],
+          },
+        });
+        if (sessionPausedRef.current) responseNeededAfterPauseRef.current = true;
+        else sendEvent({ type: "response.create" });
+      } else {
+        queuedFormMessagesRef.current.push(formMessage);
+      }
+    } catch (fieldError) {
+      setPatient(currentPatient);
+      setError(fieldError instanceof Error ? fieldError.message : "That answer could not be saved.");
+    } finally {
+      setFieldSaving(false);
+    }
+  }, [editingField, fieldDraft, fieldSaving, patient, phase, sendEvent]);
+
+  const beginTranscriptCorrection = useCallback((turn: SessionTurn) => {
+    setEditingTranscriptId(turn.id);
+    setTranscriptDraft(turn.text);
+    setShowTranscriptHistory(true);
+  }, []);
+
+  const saveTranscriptCorrection = useCallback(async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const correctedText = transcriptDraft.trim();
+    const turn = turns.find((item) => item.id === editingTranscriptId);
+    const patientId = patientIdRef.current;
+    if (!correctedText || !turn || turn.speaker !== "patient" || !patientId || transcriptSaving) return;
+
+    setTranscriptSaving(true);
+    setError("");
+    try {
+      const pendingSave = transcriptSavePromisesRef.current.get(turn.entryId);
+      if (pendingSave) await pendingSave;
+      const response = await fetch(`/api/patients/${encodeURIComponent(patientId)}/transcript`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryId: turn.entryId, text: correctedText }),
+      });
+      const result = await responseJson<{ text: string }>(response);
+      setTurns((current) => current.map((item) => (
+        item.id === turn.id ? { ...item, text: result.text } : item
+      )));
+      setEditingTranscriptId(null);
+      setTranscriptDraft("");
+    } catch (transcriptError) {
+      setError(
+        transcriptError instanceof Error
+          ? transcriptError.message
+          : "That transcript correction could not be saved.",
+      );
+    } finally {
+      setTranscriptSaving(false);
+    }
+  }, [editingTranscriptId, transcriptDraft, transcriptSaving, turns]);
+
+  const essentialCompleted = patient?.fields.filter(
+    (field) => ESSENTIAL_FIELD_KEYS.has(field.fieldKey) && field.value.trim(),
+  ).length || 0;
+  const essentialProgress = Math.round(
+    (essentialCompleted / REQUIRED_INTAKE_FIELD_KEYS.length) * 100,
+  );
+  const essentialComplete = essentialCompleted === REQUIRED_INTAKE_FIELD_KEYS.length;
   const active = phase !== "idle" && ["connecting", "listening", "thinking", "speaking"].includes(phase);
   const auraPhase: AuraPhase = phase === "idle" ? "listening" : phase;
-  const patientPlaceholder = micMuted ? "Your microphone is muted" : "Go ahead—I’m listening";
+  const patientIsSpeaking = phase === "listening"
+    && activeSpeaker === "patient"
+    && !captionFinalized.patient;
+  const patientPlaceholder = sessionMode === "text"
+    ? "Fill in any field on the right"
+    : micMuted
+      ? "Your microphone is off"
+      : "Go ahead—I’m listening";
   const agentPlaceholder = phase === "connecting" ? "Joining the conversation…" : "One moment…";
+  const visibleTurns = showTranscriptHistory ? turns.slice(-8).reverse() : turns.slice(-1).reverse();
+  const lastFinalTurn = turns[turns.length - 1];
+
+  const statusCopy = sessionPaused
+    ? { label: "Paused", detail: "Resume when you’re ready" }
+    : phase === "speaking"
+    ? phaseCopy.speaking
+    : phase === "connecting"
+      ? phaseCopy.connecting
+      : phase === "thinking"
+        ? phaseCopy.thinking
+        : phase === "listening" && patientIsSpeaking
+          ? { label: "You’re speaking", detail: "Ditto is listening" }
+          : phase === "listening" && sessionMode === "text"
+            ? { label: "Your turn", detail: "Fill in any field on the right" }
+            : phase === "listening" && micMuted
+              ? { label: "Microphone off", detail: "Turn it on or fill in the form" }
+              : phaseCopy[auraPhase];
 
   if (phase === "idle") {
     return (
       <section className="patient-lobby page-shell">
         <div className="lobby-copy">
-          <span className="product-kicker"><span /> Private voice intake</span>
-          <h1>Just talk.<br /><em>We’ll organize the rest.</em></h1>
-          <p>
-            A calm conversation that asks the right follow-ups and quietly prepares
-            a useful note for your care team.
-          </p>
-          <button className="lobby-start-button" type="button" onClick={startIntake}>
-            Start voice intake <ArrowRight size={19} />
-          </button>
-          <div className="lobby-assurance">
-            <span><LockKeyhole size={14} /> Private session</span>
-            <span><Headphones size={14} /> No typing</span>
-            <span><ShieldCheck size={14} /> Clinician reviewed</span>
-          </div>
-        </div>
+          <h1>Check in.</h1>
+          <p>Answer a few questions to help your care team prepare for your visit.</p>
 
-        <div className="lobby-demo" aria-label="Voice session preview">
-          <div className="lobby-demo-topbar">
-            <span><span className="live-dot" /> Nursai intake</span>
-            <small>Preview</small>
+          <div className="lobby-actions">
+            <button
+              className="lobby-start-button"
+              type="button"
+              onClick={() => void startIntake("voice")}
+            >
+              Start intake <ArrowRight size={18} />
+            </button>
           </div>
-          <div className="lobby-aura-wrap">
-            <VoiceAura
-              phase="listening"
-              inputAnalyser={inputAnalyserRef}
-              outputAnalyser={outputAnalyserRef}
-            />
-            <div className="lobby-agent-state"><strong>Listening</strong><span>Take your time</span></div>
-          </div>
-          <div className="lobby-caption-preview">
-            <span>Nursai</span>
-            <p>Before we begin, what’s your full name?</p>
-          </div>
-          <div className="lobby-control-preview">
-            <span><Mic size={17} /></span>
-            <div><i /><i /><i /><i /><i /><i /><i /></div>
-            <span><AudioLines size={17} /></span>
-          </div>
-        </div>
 
-        <div className="lobby-steps">
-          <div><span>01</span><strong>Speak naturally</strong><p>Pause, add context, or correct anything.</p></div>
-          <div><span>02</span><strong>See what’s captured</strong><p>Notes appear without interrupting your flow.</p></div>
-          <div><span>03</span><strong>Review together</strong><p>Nursai confirms the important details before finishing.</p></div>
+          <div className="lobby-help-row" aria-label="Intake controls">
+            <span><CheckCircle2 size={15} /> About 5 minutes</span>
+          </div>
+
+          <div className="lobby-trust-notes">
+            <p>
+              <LockKeyhole size={16} />
+              <span>Voice recordings are not stored.</span>
+            </p>
+            <p>
+              <ShieldCheck size={16} />
+              <span>A clinician reviews your intake before making care decisions.</span>
+            </p>
+          </div>
         </div>
-        <p className="medical-note">
-          <AlertTriangle size={14} /> If you may be having a medical emergency, call local emergency services now.
-        </p>
       </section>
     );
   }
 
   if (phase === "complete" || phase === "ended") {
-    const intakeComplete = phase === "complete" && patient?.status === "ready";
+    const intakeComplete = patient?.status === "ready";
     const capturedSections = Object.entries(fieldsBySection)
       .map(([section, fields]) => ({
         section,
@@ -639,13 +1263,13 @@ export function PatientIntake() {
             {intakeComplete ? <CheckCircle2 size={31} /> : <ClipboardCheck size={29} />}
           </div>
           <span className="product-kicker">
-            {intakeComplete ? "Intake complete" : "Session ended"}
+            {intakeComplete ? "Ready to submit" : "Intake paused"}
           </span>
-          <h1>{intakeComplete ? "You’re all set." : "Your progress is saved."}</h1>
+          <h1>{intakeComplete ? "Review your intake." : "Your progress is saved."}</h1>
           <p>
             {intakeComplete
-              ? "Your conversation has been organized into a clear intake for your care team to review."
-              : "Everything collected so far is below. You can start a new intake whenever you’re ready."}
+              ? "Check the details below. When everything looks right, submit it to your care team."
+              : "Everything collected so far is below. Continue when you’re ready—your answers are still here."}
           </p>
           <div className="intake-end-metrics" aria-label="Intake status">
             <span><Check size={15} /> {patient?.completedFields || 0} details collected</span>
@@ -689,21 +1313,16 @@ export function PatientIntake() {
             <div className="end-summary-status">
               <span><Sparkles size={17} /></span>
               <div>
-                <small>{intakeComplete ? "Prepared summary" : "Session status"}</small>
-                <strong>{intakeComplete ? "Ready for review" : "Intake not completed"}</strong>
+                <small>{intakeComplete ? "Final step" : "Session status"}</small>
+                <strong>{intakeComplete ? "Review, then submit" : "Intake not completed"}</strong>
               </div>
             </div>
 
             {intakeComplete ? (
               <>
                 <div className="end-summary-copy">
-                  <h2>What your care team will see</h2>
+                  <h2>Summary for your care team</h2>
                   <p>{patient?.summary || "Your captured information is ready for clinician review."}</p>
-                </div>
-                <div className="end-routing-card">
-                  <span>Suggested routing</span>
-                  <strong>{patient?.suggestedSpecialty || "Clinical review"}</strong>
-                  {patient?.routingReason && <p>{patient.routingReason}</p>}
                 </div>
                 <p className="end-review-note">
                   <ShieldCheck size={15} /> A clinician reviews the note and makes all care decisions.
@@ -713,15 +1332,37 @@ export function PatientIntake() {
               <div className="end-summary-copy">
                 <h2>This intake is unfinished</h2>
                 <p>
-                  The required details were not all confirmed, so this record has not been marked
-                  ready for clinician review.
+                  Continue this same intake to add the missing details. You will not need to start over.
                 </p>
               </div>
             )}
 
-            <button className="end-restart-button" type="button" onClick={resetIntake}>
-              <RefreshCw size={17} /> Start another intake
-            </button>
+            <div className="end-action-stack">
+              {intakeComplete ? (
+                <>
+                  <button className="end-restart-button" type="button" onClick={resetIntake}>
+                    Submit intake <ArrowRight size={17} />
+                  </button>
+                  {patient && (
+                    <button
+                      className="end-secondary-button"
+                      type="button"
+                      onClick={() => void startIntake("text", patient)}
+                    >
+                      <Edit3 size={16} /> Make a correction
+                    </button>
+                  )}
+                </>
+              ) : patient ? (
+                <button
+                  className="end-restart-button"
+                  type="button"
+                  onClick={() => void startIntake(sessionMode, patient)}
+                >
+                  <ArrowRight size={17} /> Continue intake
+                </button>
+              ) : null}
+            </div>
           </aside>
         </div>
       </section>
@@ -731,32 +1372,31 @@ export function PatientIntake() {
   return (
     <section className="voice-session-shell page-shell">
       <audio ref={audioRef} autoPlay className="sr-only" />
-
-      <header className="voice-session-header">
-        <div className="session-identity">
-          <span className="session-brand-dot"><AudioLines size={18} /></span>
-          <div>
-            <strong>{patient?.displayName === "New patient" ? "Voice intake" : patient?.displayName}</strong>
-            <span>{patient?.id || "Preparing record"}</span>
-          </div>
-        </div>
-        <div className="session-header-progress">
-          <span>{patient?.completedFields || 0} details captured</span>
-          <div><i style={{ width: `${progress}%` }} /></div>
-        </div>
-        <span className="session-privacy"><ShieldCheck size={14} /> Private</span>
-      </header>
-
       {error && <div className="inline-alert session-alert"><AlertTriangle size={17} /><span>{error}</span></div>}
 
       <div className="voice-session-grid">
         <article className="conversation-stage">
-          <div className="conversation-status">
-            <span className={`session-state-dot state-${auraPhase}`} />
-            <span>{active ? "Live conversation" : "Session saved"}</span>
-          </div>
+          <header className="conversation-topbar">
+            <div className="session-identity">
+              <span className="session-brand-dot"><AudioLines size={18} /></span>
+              <div>
+                <strong>{patient?.displayName === "New patient" ? "Patient intake" : patient?.displayName}</strong>
+                <span>{sessionMode === "text" ? "Typing mode" : "Voice conversation"}</span>
+              </div>
+            </div>
+            <span className="session-audio-note">
+              <ShieldCheck size={14} /> Voice audio is not saved
+            </span>
+          </header>
 
           <div className="aura-stage">
+            <div className={`voice-turn-badge status-${auraPhase}`} aria-hidden="true">
+              {phase === "speaking" ? <Volume2 size={18} /> : phase === "thinking" || phase === "connecting" ? (
+                <LoaderCircle size={18} className="spin" />
+              ) : phase === "error" ? <AlertTriangle size={18} /> : micMuted ? (
+                <MicOff size={18} />
+              ) : <Mic size={18} />}
+            </div>
             <VoiceAura
               phase={auraPhase}
               muted={micMuted}
@@ -764,27 +1404,42 @@ export function PatientIntake() {
               outputAnalyser={outputAnalyserRef}
             />
             <div className="agent-state-copy" aria-live="polite">
-              <strong>{micMuted ? "Microphone muted" : phaseCopy[auraPhase].label}</strong>
-              <span>{micMuted ? "Unmute when you’re ready" : phaseCopy[auraPhase].detail}</span>
+              <strong>{statusCopy.label}</strong>
+              {statusCopy.detail && <span>{statusCopy.detail}</span>}
             </div>
           </div>
 
           <div className="live-transcript-panel" aria-label="Live conversation transcript">
+            <p className="sr-only" aria-live="polite" aria-atomic="true">
+              {lastFinalTurn ? `${lastFinalTurn.speaker === "patient" ? "You" : "Ditto"}: ${lastFinalTurn.text}` : ""}
+            </p>
             <div className="live-transcript-heading">
-              <span>Live transcript</span>
-              <small>Recent turns stay in view</small>
+              <div>
+                <span>Live captions</span>
+                <small>Only the latest thought stays in focus</small>
+              </div>
+              {turns.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTranscriptHistory((current) => !current)}
+                  aria-expanded={showTranscriptHistory}
+                >
+                  {showTranscriptHistory ? "Show less" : "View conversation"}
+                  {showTranscriptHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              )}
             </div>
             <div
-              className={`live-transcript-feed ${captionFinalized.agent ? "" : "agent-entering"}`}
-              aria-live="polite"
-              aria-atomic="false"
+              className={`live-transcript-feed ${showTranscriptHistory ? "show-history" : ""} ${captionFinalized.agent ? "" : "agent-entering"}`}
+              aria-live="off"
             >
               <div className={`live-transcript-turn turn-agent is-current ${captionFinalized.agent ? "is-hidden" : ""}`}>
-                <span>N</span>
+                <span>D</span>
                 <SmoothStreamingCaption
                   ref={agentCaptionRef}
                   active={!captionFinalized.agent}
-                  charactersPerSecond={50}
+                  adaptiveCatchUp={false}
+                  charactersPerSecond={22}
                   placeholder={agentPlaceholder}
                   streaming={active && activeSpeaker === "agent"}
                 />
@@ -799,105 +1454,211 @@ export function PatientIntake() {
                   streaming={active && activeSpeaker === "patient"}
                 />
               </div>
-              {turns.slice(-2).reverse().map((turn, index) => (
+              {visibleTurns.map((turn, index) => (
                 <div
-                  className={`live-transcript-turn turn-${turn.speaker} ${index === 0 ? "is-latest" : ""}`}
+                  className={`live-transcript-turn turn-${turn.speaker} ${index === 0 ? "is-latest" : ""} ${turn.speaker === "patient" ? "is-correctable" : ""} ${editingTranscriptId === turn.id ? "is-editing" : ""}`}
                   key={turn.id}
                 >
-                  <span>{turn.speaker === "patient" ? "You" : "N"}</span>
-                  <p>{turn.text}</p>
+                  <span>{turn.speaker === "patient" ? "You" : "D"}</span>
+                  {editingTranscriptId === turn.id ? (
+                    <form className="transcript-correction-form" onSubmit={saveTranscriptCorrection}>
+                      <label htmlFor={`transcript-${turn.id}`} className="sr-only">Correct your transcript</label>
+                      <textarea
+                        id={`transcript-${turn.id}`}
+                        value={transcriptDraft}
+                        onChange={(event) => setTranscriptDraft(event.target.value)}
+                        rows={2}
+                        autoFocus
+                      />
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTranscriptId(null);
+                            setTranscriptDraft("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" disabled={!transcriptDraft.trim() || transcriptSaving}>
+                          {transcriptSaving ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}
+                          {transcriptSaving ? "Saving…" : "Save"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <p>{turn.text}</p>
+                      {turn.speaker === "patient" && (
+                        <button
+                          type="button"
+                          className="transcript-correct-button"
+                          onClick={() => beginTranscriptCorrection(turn)}
+                          aria-label={`Correct transcript: ${turn.text}`}
+                          title="Correct transcript"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="voice-control-dock" aria-label="Voice conversation controls">
+          <div className="voice-control-dock" aria-label="Intake controls">
             {active ? (
               <>
+                {sessionMode === "text" ? (
+                  <button
+                    type="button"
+                    className="dock-button dock-voice-button"
+                    onClick={() => void enableVoiceMode()}
+                    disabled={switchingToVoice || sessionPaused}
+                  >
+                    {switchingToVoice ? <LoaderCircle size={18} className="spin" /> : <Mic size={18} />}
+                    <span>{switchingToVoice ? "Starting mic…" : "Use voice"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`dock-button ${micMuted ? "is-muted" : ""}`}
+                    onClick={toggleMicrophone}
+                    disabled={sessionPaused}
+                    aria-label={micMuted ? "Turn microphone on" : "Turn microphone off"}
+                  >
+                    {micMuted ? <MicOff size={18} /> : <Mic size={18} />}
+                    <span>{micMuted ? "Mic off" : "Mic on"}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={`dock-button ${micMuted ? "is-muted" : ""}`}
-                  onClick={toggleMicrophone}
-                  aria-label={micMuted ? "Unmute microphone" : "Mute microphone"}
-                  title={micMuted ? "Unmute microphone" : "Mute microphone"}
+                  className="dock-button dock-form-button"
+                  onClick={openNextFormField}
                 >
-                  {micMuted ? <MicOff size={19} /> : <Mic size={19} />}
+                  <Keyboard size={18} /> <span>Fill in form</span>
                 </button>
-                <div className="dock-live-status">
-                  <span className={`session-state-dot state-${auraPhase}`} />
-                  {micMuted ? "Muted" : phaseCopy[auraPhase].label}
-                </div>
+                <button
+                  type="button"
+                  className={`dock-button dock-pause-button ${sessionPaused ? "is-active" : ""}`}
+                  onClick={togglePause}
+                  aria-pressed={sessionPaused}
+                >
+                  {sessionPaused ? <Play size={18} /> : <Pause size={18} />}
+                  <span>{sessionPaused ? "Resume" : "Pause"}</span>
+                </button>
                 <button
                   type="button"
                   className="dock-end-button"
-                  onClick={endConversation}
-                  title="End conversation"
+                  onClick={() => void endConversation()}
+                  disabled={finishingIntake}
+                  title="End intake and review"
                 >
-                  <PhoneOff size={18} /> <span>End</span>
+                  {finishingIntake ? <LoaderCircle size={16} className="spin" /> : <Square size={17} />}
+                  <span>{finishingIntake ? "Preparing…" : "End"}</span>
                 </button>
               </>
             ) : (
-              <button className="dock-restart-button" type="button" onClick={resetIntake}>
-                <RefreshCw size={17} /> Start another intake
-              </button>
+              essentialComplete ? (
+                <button
+                  className="dock-end-button"
+                  type="button"
+                  onClick={() => void endConversation()}
+                  disabled={finishingIntake}
+                >
+                  {finishingIntake ? <LoaderCircle size={16} className="spin" /> : <Square size={17} />}
+                  <span>{finishingIntake ? "Preparing…" : "End"}</span>
+                </button>
+              ) : (
+                <button
+                  className="dock-restart-button"
+                  type="button"
+                  onClick={() => patient && void startIntake(sessionMode, patient)}
+                >
+                  <ArrowRight size={17} /> Continue intake
+                </button>
+              )
             )}
           </div>
         </article>
 
-        <aside className="intake-note-panel" aria-label="Live intake notes">
-          <div className="note-panel-heading">
+        <aside ref={intakePanelRef} className="intake-note-panel" aria-label="Your intake form">
+          <div className="intake-panel-heading">
             <div>
-              <span className="product-kicker"><Sparkles size={13} /> Live note</span>
-              <h2>What I’ve heard</h2>
+              <span className="product-kicker"><Sparkles size={13} /> Your intake</span>
+              <h2>{sessionMode === "text" ? "Fill in your intake" : "Filling in as you talk"}</h2>
             </div>
-            <span className="note-count">{patient?.completedFields || 0}</span>
+            <span className="essential-progress-count">
+              {essentialCompleted} of {REQUIRED_INTAKE_FIELD_KEYS.length} required
+            </span>
           </div>
-          <p className="note-panel-intro">
-            Notes update quietly after each thought. Only relevant details are captured.
+          <div className="essential-progress-track" aria-label={`${essentialProgress}% of required details complete`}>
+            <span style={{ width: `${essentialProgress}%` }} />
+          </div>
+          <p className="intake-panel-intro">
+            Choose any field to add or correct an answer. You do not have to wait for it to be asked.
           </p>
 
-          <div className="note-ledger">
-            {Object.entries(fieldsBySection).map(([section, fields]) => {
-              const captured = fields.filter((field) => field.value);
-              return (
-                <section className="note-section" key={section}>
-                  <div className="note-section-heading">
-                    <h3>{section}</h3>
-                    <span>{captured.length}</span>
-                  </div>
-                  {captured.length ? (
-                    <div className="captured-note-list">
-                      {captured.map((field) => (
-                        <div
-                          className={`captured-note ${recentFields.has(field.key) ? "just-captured" : ""}`}
-                          key={field.key}
-                        >
-                          <span><Check size={12} /> {field.label}</span>
-                          <p>{field.value}</p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="empty-note-line"><span /> Listening for relevant details</div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-
-          {patient?.status === "ready" && (
-            <div className="intake-ready-card">
-              <span><CheckCircle2 size={19} /></span>
+          {editingField && (
+            <form id="intake-field-editor" className="intake-field-editor" onSubmit={saveFieldEntry}>
               <div>
-                <small>Prepared for review</small>
-                <strong>{patient.suggestedSpecialty}</strong>
-                <p>{patient.routingReason}</p>
+                <label htmlFor="intake-field-value">
+                  {editingField.label}
+                  {editingField.required && <span aria-hidden="true">*</span>}
+                </label>
+                <small>{editingField.value ? "Update this answer" : "Add your answer"}</small>
               </div>
-            </div>
+              {editingField.key === "pronouns" ? (
+                <select
+                  ref={genderSelectRef}
+                  id="intake-field-value"
+                  value={fieldDraft}
+                  onChange={(event) => setFieldDraft(event.target.value)}
+                >
+                  <option value="" disabled>Select gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              ) : (
+                <textarea
+                  ref={fieldInputRef}
+                  id="intake-field-value"
+                  value={fieldDraft}
+                  onChange={(event) => setFieldDraft(event.target.value)}
+                  rows={2}
+                  autoComplete="off"
+                />
+              )}
+              <div className="intake-field-editor-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingFieldKey(null);
+                    setFieldDraft("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={!fieldDraft.trim() || fieldSaving}>
+                  {fieldSaving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                  {fieldSaving ? "Saving…" : "Save answer"}
+                </button>
+              </div>
+            </form>
           )}
 
-          <div className="note-panel-footer">
-            <ClipboardCheck size={14} /> You’ll review the summary before it’s shared.
+          <IntakeChecklist
+            groups={visibleFieldsBySection}
+            recentFields={recentFields}
+            onEdit={openFieldEditor}
+            selectedFieldKey={editingFieldKey}
+          />
+
+          <div className="intake-panel-footer">
+            <ClipboardCheck size={14} /> {patient?.completedFields || 0} total details captured
+            <span /> Transcript and answers are saved to your patient record.
           </div>
         </aside>
       </div>

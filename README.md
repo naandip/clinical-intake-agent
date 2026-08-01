@@ -1,6 +1,6 @@
-# Nursai
+# Ditto
 
-Nursai is a voice-first patient intake prototype. A patient talks naturally with an OpenAI Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
+Ditto is a voice-first patient intake prototype. A patient talks naturally with an OpenAI Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
 
 ## Architecture
 

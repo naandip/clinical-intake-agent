@@ -13,6 +13,7 @@ export type SmoothStreamingCaptionHandle = {
 type SmoothStreamingCaptionProps = {
   active: boolean;
   charactersPerSecond: number;
+  adaptiveCatchUp?: boolean;
   placeholder: string;
   streaming: boolean;
 };
@@ -27,12 +28,14 @@ export const SmoothStreamingCaption = forwardRef<
   SmoothStreamingCaptionProps
 >(function SmoothStreamingCaption({
   active,
+  adaptiveCatchUp = true,
   charactersPerSecond,
   placeholder,
   streaming,
 }, ref) {
   const { text, append, replace, clear, current } = useSmoothStreamingText(
     charactersPerSecond,
+    adaptiveCatchUp,
   );
 
   useImperativeHandle(ref, () => ({ append, replace, clear, current }), [

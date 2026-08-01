@@ -526,6 +526,7 @@ export async function appendTranscript(
   patientId: string,
   speaker: TranscriptEntry["speaker"],
   text: string,
+  entryId = crypto.randomUUID(),
 ): Promise<void> {
   await ensureDatabase();
   const trimmed = text.trim().slice(0, 4000);
@@ -534,11 +535,35 @@ export async function appendTranscript(
   await database.batch([
     database
       .prepare("INSERT INTO transcript_entries (id, patient_id, speaker, text, created_at) VALUES (?, ?, ?, ?, ?)")
-      .bind(crypto.randomUUID(), patientId, speaker, trimmed, new Date().toISOString()),
+      .bind(entryId, patientId, speaker, trimmed, new Date().toISOString()),
     database
       .prepare("UPDATE patients SET updated_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(patientId),
   ]);
+}
+
+export async function correctTranscript(
+  patientId: string,
+  entryId: string,
+  text: string,
+): Promise<boolean> {
+  await ensureDatabase();
+  const trimmed = text.trim().slice(0, 4000);
+  if (!trimmed) return false;
+  const database = getD1();
+  const result = await database
+    .prepare(`UPDATE transcript_entries
+      SET text = ?
+      WHERE id = ? AND patient_id = ? AND speaker = 'patient'`)
+    .bind(trimmed, entryId, patientId)
+    .run();
+
+  if (!result.meta.changes) return false;
+  await database
+    .prepare("UPDATE patients SET updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .bind(patientId)
+    .run();
+  return true;
 }
 
 export async function completeIntake(
