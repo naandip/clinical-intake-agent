@@ -39,8 +39,11 @@ export function useSmoothStreamingText(
       return;
     }
 
+    // Keep long bursts from turning into a sudden typewriter sprint. A small,
+    // capped catch-up is enough to stay close to the audio without visibly
+    // changing speed when a large transcript delta arrives.
     const catchUpMultiplier =
-      remaining > 90 ? 5 : remaining > 48 ? 3.2 : remaining > 22 ? 1.8 : 1;
+      remaining > 120 ? 1.55 : remaining > 60 ? 1.32 : remaining > 28 ? 1.14 : 1;
     characterBudgetRef.current += elapsed * charactersPerSecond * catchUpMultiplier;
     const characterCount = Math.floor(characterBudgetRef.current);
 
@@ -77,15 +80,15 @@ export function useSmoothStreamingText(
     const next = value || "";
     targetRef.current = next;
 
-    // Final transcription can occasionally revise an earlier partial. Avoid a
-    // distracting delete-and-retype animation in that rare case.
-    if (!next.startsWith(displayedRef.current)) {
-      displayedRef.current = next;
-      setText(next);
-      return;
-    }
-    ensureAnimation();
-  }, [ensureAnimation]);
+    // A final transcript can revise earlier partials. Settle it in place so the
+    // caption can pause briefly before becoming a stable history turn.
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    previousTimeRef.current = 0;
+    characterBudgetRef.current = 0;
+    displayedRef.current = next;
+    setText(next);
+  }, []);
 
   const clear = useCallback(() => {
     if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);

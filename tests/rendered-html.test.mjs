@@ -38,7 +38,7 @@ test("defines both views and keeps provider credentials server-side", async () =
   assert.match(patientClient, /VoiceAura/);
   assert.match(patientClient, /SmoothStreamingCaption/);
   assert.match(patientClient, /Live transcript/);
-  assert.match(patientClient, /turns\.slice\(-2\)\.reverse\(\)/);
+  assert.match(patientClient, /turns\.slice\(-3\)\.reverse\(\)/);
   assert.match(patientClient, /Intake complete/);
   assert.match(patientClient, /Your intake details/);
   assert.match(doctorClient, /Clinical intake workspace/);
@@ -77,9 +77,14 @@ test("defines structured note-taking and clinician completion tools", async () =
 
   assert.match(sharedSession, /patch_intake/);
   assert.match(sharedSession, /complete_intake/);
+  assert.match(sharedSession, /Do not repeat, paraphrase, summarize, or read back what the patient just said/);
+  assert.match(sharedSession, /Call routine note-taking tools silently/);
+  assert.match(sharedSession, /invite corrections once/);
   assert.match(openaiRoute, /gpt-realtime-2\.1/);
   assert.match(openaiRoute, /gpt-live-transcribe/);
-  assert.match(openaiRoute, /voice: "marin", speed: 1\.02/);
+  assert.match(openaiRoute, /delay: "medium"/);
+  assert.match(openaiRoute, /reasoning: \{ effort: "low" \}/);
+  assert.match(openaiRoute, /voice: "cedar", speed: 0\.98/);
   assert.match(openaiRoute, /noise_reduction: \{ type: "near_field" \}/);
   assert.match(inworldRoute, /google-ai-studio\/gemini-2\.5-flash/);
   assert.match(inworldRoute, /inworld\/inworld-stt-1/);
@@ -88,17 +93,39 @@ test("defines structured note-taking and clinician completion tools", async () =
   for (const sessionRoute of [openaiRoute, inworldRoute]) {
     assert.match(sessionRoute, /semantic_vad/);
     assert.match(sessionRoute, /eagerness: "low"/);
-    assert.match(sessionRoute, /create_response: true/);
     assert.match(sessionRoute, /max_output_tokens: 900/);
     assert.doesNotMatch(sessionRoute, /silence_duration_ms/);
     assert.doesNotMatch(sessionRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   }
+  assert.match(openaiRoute, /create_response: false/);
+  assert.match(inworldRoute, /create_response: true/);
+  assert.match(patientClient, /OPENAI_RESPONSE_GRACE_MS = 320/);
+  assert.match(patientClient, /clearResponseGrace\(\)/);
+  assert.match(patientClient, /autoGainControl: true/);
   assert.match(inworldRoute, /auto_tool_response: false/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
   assert.match(clinicianClient, /Full history/);
   assert.match(clinicianClient, /Transcript/);
   assert.match(clinicianClient, /Suggested routing/);
+});
+
+test("keeps long live captions stable instead of rushing or using fixed-height movement", async () => {
+  const [captionHook, caption, patientClient, styles] = await Promise.all([
+    readFile(new URL("../components/useSmoothStreamingText.ts", import.meta.url), "utf8"),
+    readFile(new URL("../components/SmoothStreamingCaption.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(captionHook, /remaining > 120 \? 1\.55/);
+  assert.doesNotMatch(captionHook, /remaining > 90 \? 5/);
+  assert.match(caption, /paragraph\.scrollTop = paragraph\.scrollHeight/);
+  assert.match(patientClient, /CAPTION_SETTLE_MS = 180/);
+  assert.match(styles, /height: clamp\(216px, 25vh, 258px\)/);
+  assert.match(styles, /max-height: 5\.75em/);
+  assert.match(styles, /@keyframes patient-turn-settle/);
+  assert.doesNotMatch(styles, /translateY\(-71px\)/);
 });
 
 test("keeps a small required intake core and enforces it before completion", async () => {

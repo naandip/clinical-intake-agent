@@ -62,10 +62,13 @@ type RealtimeSessionBootstrap = {
   session?: Record<string, unknown>;
 };
 
+const OPENAI_RESPONSE_GRACE_MS = 320;
+const CAPTION_SETTLE_MS = 180;
+
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
   connecting: { label: "Joining your intake", detail: "Setting up a private voice session" },
   listening: { label: "Listening", detail: "Take your time—I won’t rush you" },
-  thinking: { label: "Got it", detail: "Preparing the next helpful question" },
+  thinking: { label: "Taking that in", detail: "I’ll respond when you’re finished" },
   speaking: { label: "Nursai is speaking", detail: "You can interrupt at any time" },
   ended: { label: "Conversation paused", detail: "Everything captured so far is saved" },
   complete: { label: "Intake ready", detail: "Your care team can review it now" },
@@ -177,10 +180,18 @@ export function PatientIntake() {
   const patientIdRef = useRef("");
   const endingRef = useRef(false);
   const completedRef = useRef(false);
+  const providerRef = useRef<VoiceProvider>("openai");
   const sessionConfiguredRef = useRef(false);
+  const responseGraceTimerRef = useRef<number | null>(null);
+  const captionSettleTimersRef = useRef<Record<Speaker, number | null>>({
+    patient: null,
+    agent: null,
+  });
+  const captionGenerationRef = useRef<Record<Speaker, number>>({ patient: 0, agent: 0 });
   const processedCallsRef = useRef(new Set<string>());
   const savedTranscriptRef = useRef(new Set<string>());
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
+  const transcriptFeedRef = useRef<HTMLDivElement | null>(null);
   const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
 
@@ -188,6 +199,23 @@ export function PatientIntake() {
     const channel = channelRef.current;
     if (channel?.readyState === "open") channel.send(JSON.stringify(event));
   }, []);
+
+  const clearResponseGrace = useCallback(() => {
+    if (responseGraceTimerRef.current !== null) {
+      window.clearTimeout(responseGraceTimerRef.current);
+      responseGraceTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleOpenAIResponse = useCallback(() => {
+    clearResponseGrace();
+    responseGraceTimerRef.current = window.setTimeout(() => {
+      responseGraceTimerRef.current = null;
+      if (!endingRef.current && channelRef.current?.readyState === "open") {
+        sendEvent({ type: "response.create" });
+      }
+    }, OPENAI_RESPONSE_GRACE_MS);
+  }, [clearResponseGrace, sendEvent]);
 
   const attachAnalyser = useCallback(async (
     stream: MediaStream,
@@ -246,6 +274,21 @@ export function PatientIntake() {
       body: JSON.stringify({ speaker, text: trimmed }),
     });
   }, [addTurn]);
+
+  const settleTranscript = useCallback((speaker: Speaker, text: string, id: string) => {
+    const caption = speaker === "patient" ? patientCaptionRef.current : agentCaptionRef.current;
+    caption?.replace(text);
+    const generation = captionGenerationRef.current[speaker];
+    const existingTimer = captionSettleTimersRef.current[speaker];
+    if (existingTimer !== null) window.clearTimeout(existingTimer);
+    captionSettleTimersRef.current[speaker] = window.setTimeout(() => {
+      captionSettleTimersRef.current[speaker] = null;
+      recordTranscript(speaker, text, id);
+      if (captionGenerationRef.current[speaker] === generation) {
+        setCaptionFinalized((current) => ({ ...current, [speaker]: true }));
+      }
+    }, CAPTION_SETTLE_MS);
+  }, [recordTranscript]);
 
   const replyToTool = useCallback((callId: string, output: Record<string, unknown>) => {
     sendEvent({
@@ -375,6 +418,8 @@ export function PatientIntake() {
     }
 
     if (type === "input_audio_buffer.speech_started") {
+      clearResponseGrace();
+      captionGenerationRef.current.patient += 1;
       setActiveSpeaker("patient");
       setPhase("listening");
       setCaptionFinalized({ patient: false, agent: true });
@@ -382,14 +427,13 @@ export function PatientIntake() {
       agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
       setPhase("thinking");
+      if (providerRef.current === "openai") scheduleOpenAIResponse();
     } else if (type === "conversation.item.input_audio_transcription.delta") {
       setActiveSpeaker("patient");
       if (event.delta) patientCaptionRef.current?.append(event.delta);
     } else if (type === "conversation.item.input_audio_transcription.completed") {
       const transcript = event.transcript || patientCaptionRef.current?.current() || "";
-      patientCaptionRef.current?.replace(transcript);
-      recordTranscript("patient", transcript, event.item_id || "");
-      setCaptionFinalized((current) => ({ ...current, patient: true }));
+      settleTranscript("patient", transcript, event.item_id || "");
     } else if (
       type === "response.output_audio_transcript.delta" ||
       type === "response.audio_transcript.delta"
@@ -405,10 +449,9 @@ export function PatientIntake() {
       type === "response.audio_transcript.done"
     ) {
       const transcript = event.transcript || agentCaptionRef.current?.current() || "";
-      agentCaptionRef.current?.replace(transcript);
-      recordTranscript("agent", transcript, event.item_id || event.response_id || "");
-      setCaptionFinalized((current) => ({ ...current, agent: true }));
+      settleTranscript("agent", transcript, event.item_id || event.response_id || "");
     } else if (type === "response.created") {
+      captionGenerationRef.current.agent += 1;
       setActiveSpeaker("agent");
       agentCaptionRef.current?.clear();
       setCaptionFinalized((current) => ({ ...current, agent: false }));
@@ -433,16 +476,28 @@ export function PatientIntake() {
     }
   }, [
     beginConversation,
+    clearResponseGrace,
     handleToolCall,
-    recordTranscript,
+    scheduleOpenAIResponse,
+    settleTranscript,
   ]);
 
   useEffect(() => {
     eventHandlerRef.current = handleRealtimeEvent;
   }, [handleRealtimeEvent]);
 
+  useEffect(() => {
+    transcriptFeedRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeSpeaker, captionFinalized.agent, captionFinalized.patient, turns.length]);
+
   const closeConnections = useCallback(() => {
     endingRef.current = true;
+    clearResponseGrace();
+    for (const speaker of ["patient", "agent"] as const) {
+      const timer = captionSettleTimersRef.current[speaker];
+      if (timer !== null) window.clearTimeout(timer);
+      captionSettleTimersRef.current[speaker] = null;
+    }
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -460,7 +515,7 @@ export function PatientIntake() {
     outputAnalyserRef.current = null;
     silentGainRef.current = null;
     audioContextRef.current = null;
-  }, []);
+  }, [clearResponseGrace]);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
 
@@ -480,6 +535,7 @@ export function PatientIntake() {
     endingRef.current = false;
     completedRef.current = false;
     sessionConfiguredRef.current = false;
+    providerRef.current = "openai";
     processedCallsRef.current.clear();
     savedTranscriptRef.current.clear();
 
@@ -497,6 +553,7 @@ export function PatientIntake() {
 
       const settingsResponse = await fetch("/api/settings/voice-provider", { cache: "no-store" });
       const settings = await responseJson<{ provider: VoiceProvider }>(settingsResponse);
+      providerRef.current = settings.provider;
 
       let sessionResult: RealtimeSessionBootstrap;
       if (settings.provider === "inworld") {
@@ -607,6 +664,7 @@ export function PatientIntake() {
     closeConnections();
     patientIdRef.current = "";
     sessionConfiguredRef.current = false;
+    providerRef.current = "openai";
     setPatient(null);
     setTurns([]);
     setCaptionFinalized({ patient: true, agent: true });
@@ -859,6 +917,7 @@ export function PatientIntake() {
               <small>Recent turns stay in view</small>
             </div>
             <div
+              ref={transcriptFeedRef}
               className={`live-transcript-feed ${captionFinalized.agent ? "" : "agent-entering"}`}
               aria-live="polite"
               aria-atomic="false"
@@ -868,7 +927,7 @@ export function PatientIntake() {
                 <SmoothStreamingCaption
                   ref={agentCaptionRef}
                   active={!captionFinalized.agent}
-                  charactersPerSecond={50}
+                  charactersPerSecond={34}
                   placeholder={agentPlaceholder}
                   streaming={active && activeSpeaker === "agent"}
                 />
@@ -878,12 +937,12 @@ export function PatientIntake() {
                 <SmoothStreamingCaption
                   ref={patientCaptionRef}
                   active={!captionFinalized.patient}
-                  charactersPerSecond={48}
+                  charactersPerSecond={32}
                   placeholder={patientPlaceholder}
                   streaming={active && activeSpeaker === "patient"}
                 />
               </div>
-              {turns.slice(-2).reverse().map((turn, index) => (
+              {turns.slice(-3).reverse().map((turn, index) => (
                 <div
                   className={`live-transcript-turn turn-${turn.speaker} ${index === 0 ? "is-latest" : ""}`}
                   key={turn.id}

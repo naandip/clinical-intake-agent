@@ -3291,7 +3291,7 @@ input:focus-visible {
   position: relative;
   z-index: 2;
   width: min(760px, 94%);
-  min-height: 184px;
+  height: clamp(216px, 25vh, 258px);
   margin: 8px auto 18px;
   padding: 14px 15px 15px;
   border: 1px solid rgba(255,255,255,0.085);
@@ -3326,8 +3326,15 @@ input:focus-visible {
 
 .live-transcript-feed {
   display: flex;
-  min-height: 126px;
+  height: calc(100% - 33px);
+  min-height: 0;
   padding-top: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255,255,255,0.12) transparent;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
   justify-content: flex-start;
   flex-direction: column;
   gap: 7px;
@@ -3370,6 +3377,7 @@ input:focus-visible {
   font-size: 13px;
   letter-spacing: -0.01em;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .live-transcript-turn.is-latest {
@@ -3400,11 +3408,17 @@ input:focus-visible {
 }
 
 .live-transcript-feed.agent-entering > .turn-patient {
-  animation: patient-turn-move-down 390ms cubic-bezier(.2,.82,.25,1) both;
+  animation: patient-turn-settle 300ms cubic-bezier(.2,.82,.25,1) both;
 }
 
 .live-transcript-turn.is-current p {
+  max-height: 5.75em;
   margin-top: 0;
+  padding-right: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   color: rgba(255,255,255,0.91);
   font-size: clamp(16px, 1.35vw, 19px);
   font-weight: 430;
@@ -3454,9 +3468,9 @@ input:focus-visible {
   }
 }
 
-@keyframes patient-turn-move-down {
-  from { transform: translateY(-71px); }
-  to { transform: translateY(0); }
+@keyframes patient-turn-settle {
+  from { opacity: 0.5; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .voice-control-dock {
@@ -4322,7 +4336,7 @@ input:focus-visible {
 
   .live-transcript-panel {
     width: 100%;
-    min-height: 174px;
+    height: 226px;
     padding: 12px;
     border-radius: 15px;
   }

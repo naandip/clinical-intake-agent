@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { useSmoothStreamingText } from "@/components/useSmoothStreamingText";
 
 export type SmoothStreamingCaptionHandle = {
@@ -34,6 +34,12 @@ export const SmoothStreamingCaption = forwardRef<
   const { text, append, replace, clear, current } = useSmoothStreamingText(
     charactersPerSecond,
   );
+  const paragraphRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    const paragraph = paragraphRef.current;
+    if (paragraph) paragraph.scrollTop = paragraph.scrollHeight;
+  }, [text]);
 
   useImperativeHandle(ref, () => ({ append, replace, clear, current }), [
     append,
@@ -44,6 +50,7 @@ export const SmoothStreamingCaption = forwardRef<
 
   return (
     <p
+      ref={paragraphRef}
       aria-hidden={active ? undefined : true}
       className={`${text ? "has-caption" : "caption-placeholder"} ${active ? "caption-active" : "caption-inactive"}`}
     >
