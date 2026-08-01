@@ -1169,7 +1169,13 @@ input:focus-visible {
 }
 
 .voice-settings-panel {
-  margin-bottom: 14px;
+  position: fixed;
+  z-index: 40;
+  top: 82px;
+  left: 50%;
+  max-height: calc(100dvh - 94px);
+  margin-bottom: 0;
+  overflow-y: auto;
   animation: settings-reveal 220ms ease both;
 }
 
@@ -1413,8 +1419,8 @@ input:focus-visible {
 }
 
 @keyframes settings-reveal {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 .doctor-alert {
@@ -1424,9 +1430,9 @@ input:focus-visible {
 .waiting-room-brief {
   position: relative;
   display: grid;
-  min-height: 126px;
-  margin-bottom: 14px;
-  padding: 18px 20px;
+  min-height: 92px;
+  margin-block: 10px;
+  padding: 13px 16px;
   overflow: hidden;
   border: 1px solid rgba(24, 119, 110, 0.19);
   border-radius: 18px;
@@ -1436,7 +1442,7 @@ input:focus-visible {
   box-shadow: 0 8px 26px rgba(24, 61, 55, 0.07);
   align-items: start;
   gap: 14px;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr);
 }
 
 .waiting-room-brief::before {
@@ -1452,10 +1458,10 @@ input:focus-visible {
 
 .waiting-brief-icon {
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border: 1px solid rgba(24, 119, 110, 0.13);
-  border-radius: 13px;
+  border-radius: 11px;
   background: rgba(224, 244, 237, 0.78);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.82);
   color: var(--teal-deep);
@@ -1482,7 +1488,7 @@ input:focus-visible {
 }
 
 .waiting-brief-title h2 {
-  margin: 3px 0 0;
+  margin: 1px 0 0;
   color: var(--ink);
   font-size: 17px;
   letter-spacing: -0.025em;
@@ -1490,10 +1496,17 @@ input:focus-visible {
 
 .waiting-brief-summary,
 .waiting-brief-status {
-  margin: 9px 0 0;
+  margin: 4px 0 0;
   color: #344b46;
   font-size: 13px;
-  line-height: 1.52;
+  line-height: 1.4;
+}
+
+.waiting-brief-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
 }
 
 .waiting-brief-summary.is-unavailable {
@@ -1510,7 +1523,7 @@ input:focus-visible {
 .waiting-brief-meta {
   display: flex;
   min-height: 17px;
-  margin-top: 8px;
+  margin-top: 4px;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -1528,7 +1541,8 @@ input:focus-visible {
 
 .clinical-workspace {
   display: grid;
-  min-height: calc(100vh - 238px);
+  height: calc(100dvh - 194px);
+  min-height: 580px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -1546,7 +1560,7 @@ input:focus-visible {
 }
 
 .queue-header {
-  padding: 19px 18px 13px;
+  padding: 13px 14px 10px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -1554,7 +1568,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 9px;
 }
 
 .queue-title > div {
@@ -1588,7 +1602,7 @@ input:focus-visible {
 
 .search-box {
   display: flex;
-  height: 41px;
+  height: 37px;
   padding-inline: 12px;
   align-items: center;
   gap: 8px;
@@ -1619,7 +1633,7 @@ input:focus-visible {
 
 .queue-filters {
   display: flex;
-  margin-top: 11px;
+  margin-top: 7px;
   overflow-x: auto;
   gap: 5px;
   scrollbar-width: none;
@@ -1630,7 +1644,7 @@ input:focus-visible {
 .queue-filters button {
   display: flex;
   flex: 0 0 auto;
-  padding: 6px 8px;
+  padding: 5px 7px;
   align-items: center;
   gap: 5px;
   border: 0;
@@ -1668,8 +1682,8 @@ input:focus-visible {
   position: relative;
   display: grid;
   width: 100%;
-  min-height: 122px;
-  padding: 15px 14px;
+  min-height: 91px;
+  padding: 11px 12px;
   align-items: start;
   border: 0;
   border-bottom: 1px solid var(--line-soft);
@@ -1761,12 +1775,12 @@ input:focus-visible {
   font-size: 12px;
   line-height: 1.42;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
 }
 
 .patient-row-meta {
   display: flex;
-  margin-top: 9px;
+  margin-top: 6px;
   align-items: center;
   gap: 6px;
   color: var(--ink-faint);
@@ -1844,19 +1858,23 @@ input:focus-visible {
 
 .patient-chart {
   position: relative;
+  display: grid;
+  height: 100%;
   min-width: 0;
-  min-height: 720px;
+  min-height: 0;
   background: var(--paper);
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .chart-loading,
 .chart-empty {
   display: flex;
-  min-height: 650px;
+  min-height: 0;
   align-items: center;
   justify-content: center;
   color: var(--ink-faint);
   flex-direction: column;
+  grid-row: 1 / -1;
 }
 
 .chart-loading p,
@@ -1873,8 +1891,8 @@ input:focus-visible {
 
 .chart-header {
   display: flex;
-  min-height: 105px;
-  padding: 22px 28px;
+  min-height: 84px;
+  padding: 15px 22px;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
@@ -1958,8 +1976,8 @@ input:focus-visible {
 
 .chart-tabs {
   display: flex;
-  height: 51px;
-  padding-inline: 28px;
+  height: 45px;
+  padding-inline: 22px;
   align-items: end;
   gap: 22px;
   border-bottom: 1px solid var(--line-soft);
@@ -2012,7 +2030,9 @@ input:focus-visible {
 
 .chart-content {
   position: relative;
-  padding: 24px 28px 34px;
+  min-height: 0;
+  padding: 18px 22px 26px;
+  overflow-y: auto;
 }
 
 .chart-refreshing {
@@ -2492,7 +2512,7 @@ input:focus-visible {
 
 .prototype-note {
   display: flex;
-  padding-top: 15px;
+  padding-top: 8px;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -2558,6 +2578,8 @@ input:focus-visible {
   }
 
   .clinical-workspace {
+    height: auto;
+    min-height: 0;
     overflow: visible;
     border: 0;
     background: transparent;
@@ -2579,6 +2601,17 @@ input:focus-visible {
   }
 
   .patient-chart {
+    display: block;
+    height: auto;
+    min-height: 650px;
+  }
+
+  .chart-content {
+    overflow-y: visible;
+  }
+
+  .chart-loading,
+  .chart-empty {
     min-height: 650px;
   }
 }
@@ -2595,6 +2628,11 @@ input:focus-visible {
   .app-header {
     position: sticky;
     top: 0;
+  }
+
+  .voice-settings-panel {
+    top: 74px;
+    max-height: calc(100dvh - 86px);
   }
 
   .brand {
@@ -2733,6 +2771,10 @@ input:focus-visible {
     padding: 16px;
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 12px;
+  }
+
+  .waiting-brief-summary {
+    -webkit-line-clamp: 2;
   }
 
   .waiting-brief-icon {
