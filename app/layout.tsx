@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title: "Nursai · The intake that listens",
       description: "Natural patient conversation, structured clinician context.",
-      images: ["/og.png"],
+      images: [{ url: "/og-v2.png", width: 1200, height: 630 }],
     },
   };
 }

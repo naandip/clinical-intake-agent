@@ -2,38 +2,42 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
+  AudioLines,
   Check,
   CheckCircle2,
-  ClipboardList,
+  ClipboardCheck,
   Headphones,
-  LoaderCircle,
   LockKeyhole,
   Mic,
   MicOff,
+  PhoneOff,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Stethoscope,
-  Volume2,
-  WandSparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   INTAKE_FIELD_DEFINITIONS,
+  INTAKE_FIELD_MAP,
   type IntakeChange,
   type IntakeFieldKey,
   type Patient,
 } from "@/lib/intake";
+import { VoiceAura, type AuraPhase } from "@/components/VoiceAura";
+import {
+  SmoothStreamingCaption,
+  type SmoothStreamingCaptionHandle,
+} from "@/components/SmoothStreamingCaption";
 
-type VoicePhase =
-  | "idle"
-  | "connecting"
-  | "listening"
-  | "thinking"
-  | "speaking"
-  | "ended"
-  | "complete"
-  | "error";
+type VoicePhase = "idle" | AuraPhase;
+type Speaker = "patient" | "agent";
+
+type SessionTurn = {
+  id: string;
+  speaker: Speaker;
+  text: string;
+};
 
 type RealtimeEvent = {
   type?: string;
@@ -49,15 +53,14 @@ type RealtimeEvent = {
   response?: { output?: Array<Record<string, unknown>> };
 };
 
-const phaseCopy: Record<VoicePhase, { label: string; detail: string }> = {
-  idle: { label: "Ready when you are", detail: "Your intake has not started." },
-  connecting: { label: "Preparing your conversation", detail: "Securing the microphone and care record…" },
-  listening: { label: "I’m listening", detail: "Speak naturally—you can pause or correct anything." },
-  thinking: { label: "Making sense of that", detail: "Organizing what you shared into your intake." },
-  speaking: { label: "Nursai is speaking", detail: "You can interrupt whenever you need to." },
-  ended: { label: "Conversation paused", detail: "Everything captured so far has been saved." },
-  complete: { label: "Your intake is ready", detail: "Your care team can now review it." },
-  error: { label: "We hit a connection issue", detail: "Your saved notes are still available." },
+const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
+  connecting: { label: "Joining your intake", detail: "Setting up a private voice session" },
+  listening: { label: "Listening", detail: "Take your time—I won’t rush you" },
+  thinking: { label: "Got it", detail: "Preparing the next helpful question" },
+  speaking: { label: "Nursai is speaking", detail: "You can interrupt at any time" },
+  ended: { label: "Conversation paused", detail: "Everything captured so far is saved" },
+  complete: { label: "Intake ready", detail: "Your care team can review it now" },
+  error: { label: "Connection interrupted", detail: "Your captured notes are still safe" },
 };
 
 function parseJson<T>(value: string | undefined, fallback: T): T {
@@ -71,47 +74,144 @@ function parseJson<T>(value: string | undefined, fallback: T): T {
 
 async function responseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as T & { error?: string };
-  if (!response.ok) {
-    throw new Error(body.error || "The request could not be completed.");
-  }
+  if (!response.ok) throw new Error(body.error || "The request could not be completed.");
   return body;
+}
+
+function withOptimisticChanges(patient: Patient, changes: IntakeChange[]): Patient {
+  const fieldMap = new Map(patient.fields.map((field) => [field.fieldKey, field]));
+  let displayName = patient.displayName;
+  let dateOfBirth = patient.dateOfBirth;
+  let pronouns = patient.pronouns;
+  let primaryConcern = patient.primaryConcern;
+
+  for (const change of changes) {
+    const definition = INTAKE_FIELD_MAP[change.field];
+    if (!definition) continue;
+    const existing = fieldMap.get(change.field);
+    const value = change.value?.trim() || "";
+    const nextValue = change.operation === "retract"
+      ? ""
+      : change.operation === "append" && existing?.value
+        ? `${existing.value}; ${value}`
+        : value;
+    fieldMap.set(change.field, {
+      patientId: patient.id,
+      fieldKey: change.field,
+      section: definition.section,
+      label: definition.label,
+      value: nextValue,
+      evidence: change.evidence,
+      certainty: change.certainty,
+      updatedAt: new Date().toISOString(),
+    });
+    if (change.field === "full_name" && nextValue) displayName = nextValue;
+    if (change.field === "date_of_birth") dateOfBirth = nextValue || null;
+    if (change.field === "pronouns") pronouns = nextValue || null;
+    if (change.field === "reason_for_visit" && nextValue) primaryConcern = nextValue;
+  }
+
+  const fields = Array.from(fieldMap.values());
+  return {
+    ...patient,
+    displayName,
+    dateOfBirth,
+    pronouns,
+    primaryConcern,
+    completedFields: fields.filter((field) => field.value.trim()).length,
+    fields,
+  };
 }
 
 export function PatientIntake() {
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [patientCaption, setPatientCaption] = useState("");
-  const [agentCaption, setAgentCaption] = useState("");
+  const [activeSpeaker, setActiveSpeaker] = useState<Speaker>("agent");
+  const [turns, setTurns] = useState<SessionTurn[]>([]);
   const [error, setError] = useState("");
+  const [micMuted, setMicMuted] = useState(false);
   const [recentFields, setRecentFields] = useState<Set<IntakeFieldKey>>(new Set());
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioSourcesRef = useRef<MediaStreamAudioSourceNode[]>([]);
+  const silentGainRef = useRef<GainNode | null>(null);
+  const inputAnalyserRef = useRef<AnalyserNode | null>(null);
+  const outputAnalyserRef = useRef<AnalyserNode | null>(null);
   const patientIdRef = useRef("");
   const endingRef = useRef(false);
   const completedRef = useRef(false);
   const processedCallsRef = useRef(new Set<string>());
   const savedTranscriptRef = useRef(new Set<string>());
+  const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
+  const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
+  const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
 
   const sendEvent = useCallback((event: Record<string, unknown>) => {
     const channel = channelRef.current;
     if (channel?.readyState === "open") channel.send(JSON.stringify(event));
   }, []);
 
-  const persistTranscript = useCallback((speaker: "patient" | "agent", text: string, id: string) => {
+  const attachAnalyser = useCallback(async (
+    stream: MediaStream,
+    target: { current: AnalyserNode | null },
+  ) => {
+    const AudioContextConstructor = window.AudioContext;
+    const context = audioContextRef.current || new AudioContextConstructor();
+    audioContextRef.current = context;
+    if (context.state === "suspended") await context.resume();
+
+    if (!silentGainRef.current) {
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      gain.connect(context.destination);
+      silentGainRef.current = gain;
+    }
+
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.minDecibels = -88;
+    analyser.maxDecibels = -18;
+    analyser.smoothingTimeConstant = 0.78;
+    source.connect(analyser);
+    analyser.connect(silentGainRef.current);
+    audioSourcesRef.current.push(source);
+    target.current = analyser;
+  }, []);
+
+  const addTurn = useCallback((speaker: Speaker, text: string, id: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const turnId = id || `${speaker}-${trimmed}`;
+    setTurns((current) => {
+      const existingIndex = current.findIndex((turn) => turn.id === turnId);
+      if (existingIndex >= 0) {
+        const next = [...current];
+        next[existingIndex] = { id: turnId, speaker, text: trimmed };
+        return next;
+      }
+      return [...current, { id: turnId, speaker, text: trimmed }].slice(-8);
+    });
+  }, []);
+
+  const recordTranscript = useCallback((speaker: Speaker, text: string, id: string) => {
     const patientId = patientIdRef.current;
     const trimmed = text.trim();
     const transcriptId = `${speaker}:${id || trimmed}`;
-    if (!patientId || !trimmed || savedTranscriptRef.current.has(transcriptId)) return;
+    if (!trimmed) return;
+    addTurn(speaker, trimmed, id);
+    if (!patientId || savedTranscriptRef.current.has(transcriptId)) return;
     savedTranscriptRef.current.add(transcriptId);
     void fetch(`/api/patients/${encodeURIComponent(patientId)}/transcript`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ speaker, text: trimmed }),
     });
-  }, []);
+  }, [addTurn]);
 
   const replyToTool = useCallback((callId: string, output: Record<string, unknown>) => {
     sendEvent({
@@ -138,6 +238,13 @@ export function PatientIntake() {
       if (name === "patch_intake") {
         const args = parseJson<{ changes?: IntakeChange[] }>(argumentString, {});
         const changes = Array.isArray(args.changes) ? args.changes : [];
+        const keys = new Set(changes.map((change) => change.field));
+
+        // Show captured details immediately; the durable response reconciles it.
+        setPatient((current) => current ? withOptimisticChanges(current, changes) : current);
+        setRecentFields(keys);
+        window.setTimeout(() => setRecentFields(new Set()), 1800);
+
         const response = await fetch(`/api/patients/${encodeURIComponent(patientId)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -145,9 +252,6 @@ export function PatientIntake() {
         });
         const result = await responseJson<{ patient: Patient }>(response);
         setPatient(result.patient);
-        const keys = new Set(changes.map((change) => change.field));
-        setRecentFields(keys);
-        window.setTimeout(() => setRecentFields(new Set()), 2200);
         replyToTool(callId, {
           ok: true,
           captured_fields: changes.map((change) => change.field),
@@ -186,9 +290,13 @@ export function PatientIntake() {
 
   const handleRealtimeEvent = useCallback((event: RealtimeEvent) => {
     const type = event.type || "";
+    const responseOutput = event.response?.output;
+    const responseHasTool = Array.isArray(responseOutput) && responseOutput.some(
+      (item) => item.type === "function_call",
+    );
 
-    if (type === "response.done" && Array.isArray(event.response?.output)) {
-      for (const item of event.response.output) {
+    if (type === "response.done" && Array.isArray(responseOutput)) {
+      for (const item of responseOutput) {
         if (item.type === "function_call") {
           void handleToolCall(
             String(item.call_id || ""),
@@ -200,42 +308,46 @@ export function PatientIntake() {
     }
 
     if (type === "input_audio_buffer.speech_started") {
+      setActiveSpeaker("patient");
       setPhase("listening");
-      setPatientCaption("");
+      patientCaptionRef.current?.clear();
+      agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
       setPhase("thinking");
     } else if (type === "conversation.item.input_audio_transcription.delta") {
-      if (event.delta) setPatientCaption((current) => current + event.delta);
+      setActiveSpeaker("patient");
+      if (event.delta) patientCaptionRef.current?.append(event.delta);
     } else if (type === "conversation.item.input_audio_transcription.completed") {
-      const transcript = event.transcript || patientCaption;
-      setPatientCaption(transcript);
-      persistTranscript("patient", transcript, event.item_id || "");
+      const transcript = event.transcript || patientCaptionRef.current?.current() || "";
+      patientCaptionRef.current?.replace(transcript);
+      recordTranscript("patient", transcript, event.item_id || "");
     } else if (
       type === "response.output_audio_transcript.delta" ||
       type === "response.audio_transcript.delta"
     ) {
+      setActiveSpeaker("agent");
       setPhase("speaking");
-      if (event.delta) setAgentCaption((current) => current + event.delta);
+      if (event.delta) agentCaptionRef.current?.append(event.delta);
     } else if (
       type === "response.output_audio_transcript.done" ||
       type === "response.audio_transcript.done"
     ) {
-      const transcript = event.transcript || agentCaption;
-      setAgentCaption(transcript);
-      persistTranscript("agent", transcript, event.item_id || event.response_id || "");
+      const transcript = event.transcript || agentCaptionRef.current?.current() || "";
+      agentCaptionRef.current?.replace(transcript);
+      recordTranscript("agent", transcript, event.item_id || event.response_id || "");
     } else if (type === "response.created") {
-      setAgentCaption("");
+      setActiveSpeaker("agent");
+      agentCaptionRef.current?.clear();
       setPhase("thinking");
     } else if (type === "output_audio_buffer.started") {
+      setActiveSpeaker("agent");
       setPhase("speaking");
-    } else if (type === "output_audio_buffer.stopped" || type === "response.done") {
+    } else if (type === "output_audio_buffer.stopped") {
       setPhase(completedRef.current ? "complete" : "listening");
+    } else if (type === "response.done" && !responseHasTool && completedRef.current) {
+      setPhase("complete");
     } else if (type === "response.function_call_arguments.done") {
-      void handleToolCall(
-        event.call_id || "",
-        event.name || "",
-        event.arguments || "{}",
-      );
+      void handleToolCall(event.call_id || "", event.name || "", event.arguments || "{}");
     } else if (type === "response.output_item.done" && event.item?.type === "function_call") {
       void handleToolCall(
         String(event.item.call_id || ""),
@@ -245,25 +357,45 @@ export function PatientIntake() {
     } else if (type === "error") {
       setError(event.error?.message || "The voice session reported an error.");
     }
-  }, [agentCaption, handleToolCall, patientCaption, persistTranscript]);
+  }, [
+    handleToolCall,
+    recordTranscript,
+  ]);
+
+  useEffect(() => {
+    eventHandlerRef.current = handleRealtimeEvent;
+  }, [handleRealtimeEvent]);
 
   const closeConnections = useCallback(() => {
     endingRef.current = true;
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
+    audioSourcesRef.current.forEach((source) => source.disconnect());
+    inputAnalyserRef.current?.disconnect();
+    outputAnalyserRef.current?.disconnect();
+    silentGainRef.current?.disconnect();
+    void audioContextRef.current?.close();
     if (audioRef.current) audioRef.current.srcObject = null;
     channelRef.current = null;
     peerRef.current = null;
     streamRef.current = null;
+    audioSourcesRef.current = [];
+    inputAnalyserRef.current = null;
+    outputAnalyserRef.current = null;
+    silentGainRef.current = null;
+    audioContextRef.current = null;
   }, []);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
 
   const startIntake = useCallback(async () => {
     setError("");
-    setPatientCaption("");
-    setAgentCaption("");
+    setTurns([]);
+    setMicMuted(false);
+    setActiveSpeaker("agent");
+    patientCaptionRef.current?.clear();
+    agentCaptionRef.current?.clear();
     setPhase("connecting");
     endingRef.current = false;
     completedRef.current = false;
@@ -275,6 +407,7 @@ export function PatientIntake() {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       streamRef.current = stream;
+      await attachAnalyser(stream, inputAnalyserRef);
 
       const patientResponse = await fetch("/api/patients", { method: "POST" });
       const patientResult = await responseJson<{ patient: Patient }>(patientResponse);
@@ -293,7 +426,9 @@ export function PatientIntake() {
       peerRef.current = peer;
       stream.getTracks().forEach((track) => peer.addTrack(track, stream));
       peer.ontrack = (trackEvent) => {
-        if (audioRef.current) audioRef.current.srcObject = trackEvent.streams[0];
+        const remoteStream = trackEvent.streams[0];
+        if (audioRef.current) audioRef.current.srcObject = remoteStream;
+        if (remoteStream) void attachAnalyser(remoteStream, outputAnalyserRef);
       };
       peer.onconnectionstatechange = () => {
         if (!endingRef.current && ["failed", "disconnected"].includes(peer.connectionState)) {
@@ -305,8 +440,7 @@ export function PatientIntake() {
       const channel = peer.createDataChannel("oai-events");
       channelRef.current = channel;
       channel.onmessage = (message) => {
-        const event = parseJson<RealtimeEvent>(String(message.data), {});
-        handleRealtimeEvent(event);
+        eventHandlerRef.current(parseJson<RealtimeEvent>(String(message.data), {}));
       };
       channel.onopen = () => {
         setPhase("thinking");
@@ -317,7 +451,7 @@ export function PatientIntake() {
             role: "user",
             content: [{
               type: "input_text",
-              text: "The patient is ready. Begin the voice intake now with your brief welcome and first question.",
+              text: "The patient is ready. Begin now with your brief welcome and first question.",
             }],
           },
         });
@@ -350,7 +484,7 @@ export function PatientIntake() {
       );
       setPhase("error");
     }
-  }, [closeConnections, handleRealtimeEvent, sendEvent]);
+  }, [attachAnalyser, closeConnections, sendEvent]);
 
   const endConversation = useCallback(() => {
     closeConnections();
@@ -361,11 +495,21 @@ export function PatientIntake() {
     closeConnections();
     patientIdRef.current = "";
     setPatient(null);
-    setPatientCaption("");
-    setAgentCaption("");
+    setTurns([]);
     setError("");
+    setMicMuted(false);
+    patientCaptionRef.current?.clear();
+    agentCaptionRef.current?.clear();
     setPhase("idle");
   }, [closeConnections]);
+
+  const toggleMicrophone = useCallback(() => {
+    const nextMuted = !micMuted;
+    streamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
+    });
+    setMicMuted(nextMuted);
+  }, [micMuted]);
 
   const fieldsBySection = useMemo(() => {
     const values = new Map(patient?.fields.map((field) => [field.fieldKey, field]));
@@ -373,7 +517,6 @@ export function PatientIntake() {
       key: IntakeFieldKey;
       label: string;
       value: string;
-      certainty?: string;
     }>>>((groups, definition) => {
       groups[definition.section] ??= [];
       const field = values.get(definition.key);
@@ -381,7 +524,6 @@ export function PatientIntake() {
         key: definition.key,
         label: definition.label,
         value: field?.value || "",
-        certainty: field?.certainty,
       });
       return groups;
     }, {});
@@ -390,150 +532,223 @@ export function PatientIntake() {
   const progress = patient
     ? Math.round((patient.completedFields / patient.totalFields) * 100)
     : 0;
-  const active = ["connecting", "listening", "thinking", "speaking"].includes(phase);
+  const active = phase !== "idle" && ["connecting", "listening", "thinking", "speaking"].includes(phase);
+  const auraPhase: AuraPhase = phase === "idle" ? "listening" : phase;
+  const livePlaceholder = activeSpeaker === "patient"
+    ? micMuted ? "Your microphone is muted" : "Go ahead—I’m listening"
+    : phase === "connecting" ? "Joining the conversation…" : "One moment…";
 
   if (phase === "idle") {
     return (
-      <section className="patient-welcome page-shell">
-        <div className="welcome-copy">
-          <span className="eyebrow"><WandSparkles size={15} /> Voice-first intake</span>
-          <h1>Tell us what’s going on.<br /><em>We’ll take the notes.</em></h1>
+      <section className="patient-lobby page-shell">
+        <div className="lobby-copy">
+          <span className="product-kicker"><span /> Private voice intake</span>
+          <h1>Just talk.<br /><em>We’ll organize the rest.</em></h1>
           <p>
-            Nursai will have a short conversation with you, ask helpful follow-up questions,
-            and organize what you say for your care team.
+            A calm conversation that asks the right follow-ups and quietly prepares
+            a useful note for your care team.
           </p>
-          <button className="primary-button start-button" type="button" onClick={startIntake}>
-            <Mic size={20} /> Start my intake
+          <button className="lobby-start-button" type="button" onClick={startIntake}>
+            Start voice intake <ArrowRight size={19} />
           </button>
-          <span className="mic-note"><LockKeyhole size={14} /> You’ll be asked for microphone access</span>
-        </div>
-
-        <div className="welcome-visual" aria-hidden="true">
-          <div className="voice-orbit voice-orbit-large">
-            <span className="orbit-dot orbit-dot-one" />
-            <span className="orbit-dot orbit-dot-two" />
-            <div className="voice-core"><Mic size={36} /></div>
+          <div className="lobby-assurance">
+            <span><LockKeyhole size={14} /> Private session</span>
+            <span><Headphones size={14} /> No typing</span>
+            <span><ShieldCheck size={14} /> Clinician reviewed</span>
           </div>
-          <div className="floating-note floating-note-one"><Check size={15} /> Started 3 days ago</div>
-          <div className="floating-note floating-note-two"><Check size={15} /> Worse with stairs</div>
-          <div className="floating-note floating-note-three"><Sparkles size={15} /> Follow-up ready</div>
         </div>
 
-        <div className="welcome-steps">
-          <div><span>01</span><Headphones size={21} /><h3>Have a conversation</h3><p>Speak as you normally would. Pause or correct anything.</p></div>
-          <div><span>02</span><ClipboardList size={21} /><h3>Watch notes appear</h3><p>Your answers become a structured intake as you talk.</p></div>
-          <div><span>03</span><Stethoscope size={21} /><h3>Prepare your care team</h3><p>A clinician gets the summary, history, and full context.</p></div>
+        <div className="lobby-demo" aria-label="Voice session preview">
+          <div className="lobby-demo-topbar">
+            <span><span className="live-dot" /> Nursai intake</span>
+            <small>Preview</small>
+          </div>
+          <div className="lobby-aura-wrap">
+            <VoiceAura
+              phase="listening"
+              inputAnalyser={inputAnalyserRef}
+              outputAnalyser={outputAnalyserRef}
+            />
+            <div className="lobby-agent-state"><strong>Listening</strong><span>Take your time</span></div>
+          </div>
+          <div className="lobby-caption-preview">
+            <span>Nursai</span>
+            <p>What would you like your care team to understand today?</p>
+          </div>
+          <div className="lobby-control-preview">
+            <span><Mic size={17} /></span>
+            <div><i /><i /><i /><i /><i /><i /><i /></div>
+            <span><AudioLines size={17} /></span>
+          </div>
+        </div>
+
+        <div className="lobby-steps">
+          <div><span>01</span><strong>Speak naturally</strong><p>Pause, add context, or correct anything.</p></div>
+          <div><span>02</span><strong>See what’s captured</strong><p>Notes appear without interrupting your flow.</p></div>
+          <div><span>03</span><strong>Review together</strong><p>Nursai confirms the important details before finishing.</p></div>
         </div>
         <p className="medical-note">
-          <AlertTriangle size={15} /> If you may be having a medical emergency, call local emergency services now.
+          <AlertTriangle size={14} /> If you may be having a medical emergency, call local emergency services now.
         </p>
       </section>
     );
   }
 
   return (
-    <section className="intake-shell page-shell">
+    <section className="voice-session-shell page-shell">
       <audio ref={audioRef} autoPlay className="sr-only" />
-      <div className="intake-topline">
-        <div>
-          <span className="eyebrow">Intake {patient?.id || "starting"}</span>
-          <h1>{patient?.displayName === "New patient" ? "Your voice intake" : `${patient?.displayName}’s intake`}</h1>
-        </div>
-        <div className="intake-top-actions">
-          {active && (
-            <button className="secondary-button danger-hover" type="button" onClick={endConversation}>
-              <MicOff size={17} /> End conversation
-            </button>
-          )}
-          {!active && (
-            <button className="secondary-button" type="button" onClick={resetIntake}>
-              <RefreshCw size={16} /> Start another
-            </button>
-          )}
-        </div>
-      </div>
 
-      {error && <div className="inline-alert"><AlertTriangle size={17} /><span>{error}</span></div>}
+      <header className="voice-session-header">
+        <div className="session-identity">
+          <span className="session-brand-dot"><AudioLines size={18} /></span>
+          <div>
+            <strong>{patient?.displayName === "New patient" ? "Voice intake" : patient?.displayName}</strong>
+            <span>{patient?.id || "Preparing record"}</span>
+          </div>
+        </div>
+        <div className="session-header-progress">
+          <span>{patient?.completedFields || 0} details captured</span>
+          <div><i style={{ width: `${progress}%` }} /></div>
+        </div>
+        <span className="session-privacy"><ShieldCheck size={14} /> Private</span>
+      </header>
 
-      <div className="intake-grid">
-        <div className="voice-panel">
-          <div className={`voice-stage phase-${phase}`}>
-            <div className="voice-status-badge">
-              <span className="live-dot" /> Live voice
-            </div>
-            <div className="voice-orbit active-orbit" aria-hidden="true">
-              <span className="voice-ring voice-ring-one" />
-              <span className="voice-ring voice-ring-two" />
-              <div className="voice-core">
-                {phase === "connecting" || phase === "thinking" ? (
-                  <LoaderCircle size={34} className="spin" />
-                ) : phase === "speaking" ? <Volume2 size={34} /> : phase === "complete" ? (
-                  <CheckCircle2 size={36} />
-                ) : <Mic size={34} />}
-              </div>
-            </div>
-            <h2>{phaseCopy[phase].label}</h2>
-            <p>{phaseCopy[phase].detail}</p>
-            <div className="waveform" aria-hidden="true">
-              {Array.from({ length: 24 }, (_, index) => <span key={index} />)}
+      {error && <div className="inline-alert session-alert"><AlertTriangle size={17} /><span>{error}</span></div>}
+
+      <div className="voice-session-grid">
+        <article className="conversation-stage">
+          <div className="conversation-status">
+            <span className={`session-state-dot state-${auraPhase}`} />
+            <span>{active ? "Live conversation" : "Session saved"}</span>
+          </div>
+
+          <div className="aura-stage">
+            <VoiceAura
+              phase={auraPhase}
+              muted={micMuted}
+              inputAnalyser={inputAnalyserRef}
+              outputAnalyser={outputAnalyserRef}
+            />
+            <div className="agent-state-copy" aria-live="polite">
+              <strong>{micMuted ? "Microphone muted" : phaseCopy[auraPhase].label}</strong>
+              <span>{micMuted ? "Unmute when you’re ready" : phaseCopy[auraPhase].detail}</span>
             </div>
           </div>
 
-          <div className="caption-card" aria-live="polite">
-            <div className="caption-row patient-caption">
-              <span>You</span>
-              <p>{patientCaption || (phase === "listening" ? "Go ahead—I’m listening…" : "Your words will appear here.")}</p>
+          <div className={`streaming-caption speaker-${activeSpeaker}`} aria-live="polite" aria-atomic="false">
+            <span>{activeSpeaker === "patient" ? "You" : "Nursai"}</span>
+            <SmoothStreamingCaption
+              ref={patientCaptionRef}
+              active={activeSpeaker === "patient"}
+              charactersPerSecond={48}
+              placeholder={livePlaceholder}
+              streaming={active}
+            />
+            <SmoothStreamingCaption
+              ref={agentCaptionRef}
+              active={activeSpeaker === "agent"}
+              charactersPerSecond={50}
+              placeholder={livePlaceholder}
+              streaming={active}
+            />
+          </div>
+
+          <div className="recent-turns" aria-label="Recent conversation">
+            {turns.slice(-3).map((turn) => (
+              <div className={`recent-turn turn-${turn.speaker}`} key={turn.id}>
+                <span>{turn.speaker === "patient" ? "You" : "N"}</span>
+                <p>{turn.text}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="voice-control-dock" aria-label="Voice conversation controls">
+            {active ? (
+              <>
+                <button
+                  type="button"
+                  className={`dock-button ${micMuted ? "is-muted" : ""}`}
+                  onClick={toggleMicrophone}
+                  aria-label={micMuted ? "Unmute microphone" : "Mute microphone"}
+                  title={micMuted ? "Unmute microphone" : "Mute microphone"}
+                >
+                  {micMuted ? <MicOff size={19} /> : <Mic size={19} />}
+                </button>
+                <div className="dock-live-status">
+                  <span className={`session-state-dot state-${auraPhase}`} />
+                  {micMuted ? "Muted" : phaseCopy[auraPhase].label}
+                </div>
+                <button
+                  type="button"
+                  className="dock-end-button"
+                  onClick={endConversation}
+                  title="End conversation"
+                >
+                  <PhoneOff size={18} /> <span>End</span>
+                </button>
+              </>
+            ) : (
+              <button className="dock-restart-button" type="button" onClick={resetIntake}>
+                <RefreshCw size={17} /> Start another intake
+              </button>
+            )}
+          </div>
+        </article>
+
+        <aside className="intake-note-panel" aria-label="Live intake notes">
+          <div className="note-panel-heading">
+            <div>
+              <span className="product-kicker"><Sparkles size={13} /> Live note</span>
+              <h2>What I’ve heard</h2>
             </div>
-            <div className="caption-divider" />
-            <div className="caption-row agent-caption">
-              <span>Nursai</span>
-              <p>{agentCaption || (phase === "connecting" ? "Joining the conversation…" : "Preparing the next question…")}</p>
-            </div>
+            <span className="note-count">{patient?.completedFields || 0}</span>
+          </div>
+          <p className="note-panel-intro">
+            Notes update quietly after each thought. Only relevant details are captured.
+          </p>
+
+          <div className="note-ledger">
+            {Object.entries(fieldsBySection).map(([section, fields]) => {
+              const captured = fields.filter((field) => field.value);
+              return (
+                <section className="note-section" key={section}>
+                  <div className="note-section-heading">
+                    <h3>{section}</h3>
+                    <span>{captured.length}</span>
+                  </div>
+                  {captured.length ? (
+                    <div className="captured-note-list">
+                      {captured.map((field) => (
+                        <div
+                          className={`captured-note ${recentFields.has(field.key) ? "just-captured" : ""}`}
+                          key={field.key}
+                        >
+                          <span><Check size={12} /> {field.label}</span>
+                          <p>{field.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="empty-note-line"><span /> Listening for relevant details</div>
+                  )}
+                </section>
+              );
+            })}
           </div>
 
           {patient?.status === "ready" && (
-            <div className="completion-card">
-              <span className="completion-icon"><CheckCircle2 size={22} /></span>
+            <div className="intake-ready-card">
+              <span><CheckCircle2 size={19} /></span>
               <div>
-                <span className="eyebrow">Prepared for review</span>
-                <h3>{patient.suggestedSpecialty}</h3>
-                <p>{patient.summary}</p>
-                <small>{patient.routingReason}</small>
+                <small>Prepared for review</small>
+                <strong>{patient.suggestedSpecialty}</strong>
+                <p>{patient.routingReason}</p>
               </div>
             </div>
           )}
 
-          <div className="privacy-strip"><ShieldCheck size={16} /> Your microphone turns off when you end the conversation.</div>
-        </div>
-
-        <aside className="live-form" aria-label="Live intake notes">
-          <div className="form-heading">
-            <div>
-              <span className="eyebrow"><Sparkles size={14} /> Updating as you speak</span>
-              <h2>Your intake notes</h2>
-            </div>
-            <span className="progress-number">{progress}%</span>
-          </div>
-          <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
-          <p className="form-helper">You don’t need every field. Nursai focuses on what’s relevant to your concern.</p>
-
-          <div className="form-sections">
-            {Object.entries(fieldsBySection).map(([section, fields]) => (
-              <div className="form-section" key={section}>
-                <h3>{section}</h3>
-                <div className="field-list">
-                  {fields.map((field) => (
-                    <div className={`intake-field ${field.value ? "has-value" : ""} ${recentFields.has(field.key) ? "just-updated" : ""}`} key={field.key}>
-                      <div className="field-label">
-                        <span>{field.label}</span>
-                        {field.value && <Check size={14} />}
-                      </div>
-                      <p>{field.value || "Listening for this…"}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+          <div className="note-panel-footer">
+            <ClipboardCheck size={14} /> You’ll review the summary before it’s shared.
           </div>
         </aside>
       </div>

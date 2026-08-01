@@ -23,8 +23,10 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   ]);
   assert.match(patientPage, /PatientIntake/);
   assert.match(doctorPage, /DoctorWorkspace/);
-  assert.match(patientClient, /Tell us what’s going on/);
-  assert.match(patientClient, /Start my intake/);
+  assert.match(patientClient, /Just talk/);
+  assert.match(patientClient, /Start voice intake/);
+  assert.match(patientClient, /VoiceAura/);
+  assert.match(patientClient, /SmoothStreamingCaption/);
   assert.match(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
   assert.match(tokenRoute, /realtime\/client_secrets/);
@@ -46,6 +48,9 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(tokenRoute, /patch_intake/);
   assert.match(tokenRoute, /complete_intake/);
   assert.match(tokenRoute, /semantic_vad/);
+  assert.match(tokenRoute, /eagerness: "high"/);
+  assert.match(tokenRoute, /delay: "minimal"/);
+  assert.match(tokenRoute, /reasoning: \{ effort: "low" \}/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
   assert.match(clinicianClient, /Full history/);
