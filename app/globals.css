@@ -1385,6 +1385,12 @@ input:focus-visible {
   color: var(--teal);
 }
 
+.voice-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .save-settings-button {
   display: flex;
   min-width: 132px;
@@ -2741,6 +2747,10 @@ input:focus-visible {
   }
 
   .save-settings-button {
+    width: 100%;
+  }
+
+  .voice-settings-actions {
     width: 100%;
   }
 
