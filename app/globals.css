@@ -1428,6 +1428,154 @@ input:focus-visible {
   margin-bottom: 14px;
 }
 
+.waiting-room-brief {
+  position: relative;
+  display: grid;
+  min-height: 126px;
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border: 1px solid rgba(24, 119, 110, 0.19);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 88% -30%, rgba(68, 184, 158, 0.19), transparent 38%),
+    linear-gradient(112deg, rgba(255,255,255,0.94), rgba(240,247,243,0.9));
+  box-shadow: 0 8px 26px rgba(24, 61, 55, 0.07);
+  align-items: start;
+  gap: 14px;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+
+.waiting-room-brief::before {
+  position: absolute;
+  top: 15px;
+  bottom: 15px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(var(--teal), #77c9aa);
+  content: "";
+}
+
+.waiting-brief-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(24, 119, 110, 0.13);
+  border-radius: 13px;
+  background: rgba(224, 244, 237, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82);
+  color: var(--teal-deep);
+  place-items: center;
+}
+
+.waiting-brief-content {
+  min-width: 0;
+}
+
+.waiting-brief-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.waiting-brief-title > div > span {
+  color: var(--teal-deep);
+  font-size: 9px;
+  font-weight: 780;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.waiting-brief-title h2 {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+
+.waiting-brief-model {
+  display: inline-flex;
+  margin-top: 1px;
+  padding: 5px 8px;
+  border: 1px solid rgba(24, 119, 110, 0.13);
+  border-radius: 999px;
+  background: rgba(255,255,255,0.62);
+  color: var(--teal-deep);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.waiting-brief-summary,
+.waiting-brief-status {
+  margin: 9px 0 0;
+  color: #344b46;
+  font-size: 13px;
+  line-height: 1.52;
+}
+
+.waiting-brief-summary.is-unavailable {
+  color: var(--ink-faint);
+}
+
+.waiting-brief-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+}
+
+.waiting-brief-meta {
+  display: flex;
+  min-height: 17px;
+  margin-top: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 620;
+}
+
+.waiting-brief-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a34b3f;
+}
+
+.waiting-brief-refresh {
+  display: inline-flex;
+  height: 38px;
+  margin-top: 31px;
+  padding: 0 12px;
+  border: 1px solid rgba(24, 119, 110, 0.18);
+  border-radius: 11px;
+  background: rgba(255,255,255,0.7);
+  box-shadow: 0 2px 8px rgba(31, 72, 65, 0.05);
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--teal-deep);
+  font-size: 11px;
+  font-weight: 700;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.waiting-brief-refresh:not(:disabled):hover {
+  border-color: rgba(24, 119, 110, 0.34);
+  background: white;
+  transform: translateY(-1px);
+}
+
+.waiting-brief-refresh:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
 .clinical-workspace {
   display: grid;
   min-height: calc(100vh - 238px);
@@ -2631,6 +2779,29 @@ input:focus-visible {
     flex-direction: column;
   }
 
+  .waiting-room-brief {
+    padding: 16px;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .waiting-brief-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .waiting-brief-title {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .waiting-brief-refresh {
+    margin: 0;
+    grid-column: 2;
+    justify-self: start;
+  }
+
   .save-settings-button {
     width: 100%;
   }
@@ -3390,8 +3561,13 @@ input:focus-visible {
 }
 
 .live-transcript-turn.is-current {
+  height: 96px;
+  min-height: 96px;
+  overflow: hidden;
   border-color: rgba(255,255,255,0.075);
   background: rgba(255,255,255,0.045);
+  contain: layout paint;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .live-transcript-turn.is-current.turn-patient {
@@ -3399,7 +3575,6 @@ input:focus-visible {
 }
 
 .live-transcript-turn.is-current.turn-agent {
-  min-height: 64px;
   border-color: rgba(239,130,107,0.13);
 }
 
@@ -3407,14 +3582,13 @@ input:focus-visible {
   animation: agent-turn-enter 360ms cubic-bezier(.2,.82,.25,1) both;
 }
 
-.live-transcript-feed.agent-entering > .turn-patient {
-  animation: patient-turn-settle 300ms cubic-bezier(.2,.82,.25,1) both;
-}
-
 .live-transcript-turn.is-current p {
-  max-height: 5.75em;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   margin-top: 0;
   padding-right: 4px;
+  align-self: stretch;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3466,11 +3640,6 @@ input:focus-visible {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
-}
-
-@keyframes patient-turn-settle {
-  from { opacity: 0.5; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 .voice-control-dock {
@@ -4352,6 +4521,11 @@ input:focus-visible {
 
   .live-transcript-turn.is-current p {
     font-size: 17px;
+  }
+
+  .live-transcript-turn.is-current {
+    height: 92px;
+    min-height: 92px;
   }
 
   .dock-live-status {

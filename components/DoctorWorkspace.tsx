@@ -39,6 +39,12 @@ import type { VoiceProvider } from "@/lib/voice-provider";
 
 type QueueFilter = "all" | "ready" | "in_progress" | "priority";
 type ChartTab = "overview" | "history" | "transcript";
+type WaitingRoomBrief = {
+  summary: string;
+  patientCount: number;
+  model: string;
+  generatedAt: string;
+};
 
 async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { cache: "no-store" });
@@ -106,6 +112,9 @@ export function DoctorWorkspace() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [waitingBrief, setWaitingBrief] = useState<WaitingRoomBrief | null>(null);
+  const [loadingWaitingBrief, setLoadingWaitingBrief] = useState(true);
+  const [waitingBriefError, setWaitingBriefError] = useState("");
 
   const loadVoiceSettings = useCallback(async () => {
     setLoadingSettings(true);
@@ -140,6 +149,30 @@ export function DoctorWorkspace() {
     }
   }, []);
 
+  const loadWaitingBrief = useCallback(async () => {
+    setLoadingWaitingBrief(true);
+    setWaitingBriefError("");
+    try {
+      const response = await fetch("/api/doctor/waiting-summary", {
+        method: "POST",
+        cache: "no-store",
+      });
+      const result = (await response.json()) as WaitingRoomBrief & { error?: string };
+      if (!response.ok || !result.summary) {
+        throw new Error(result.error || "The waiting-room brief could not be generated.");
+      }
+      setWaitingBrief(result);
+    } catch (briefError) {
+      setWaitingBriefError(
+        briefError instanceof Error
+          ? briefError.message
+          : "The waiting-room brief could not be generated.",
+      );
+    } finally {
+      setLoadingWaitingBrief(false);
+    }
+  }, []);
+
   const loadPatient = useCallback(async (id: string, silent = false) => {
     if (!id) return;
     if (!silent) setLoadingPatient(true);
@@ -167,6 +200,11 @@ export function DoctorWorkspace() {
     const initial = window.setTimeout(() => void loadVoiceSettings(), 0);
     return () => window.clearTimeout(initial);
   }, [loadVoiceSettings]);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => void loadWaitingBrief(), 0);
+    return () => window.clearTimeout(initial);
+  }, [loadWaitingBrief]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -365,6 +403,47 @@ export function DoctorWorkspace() {
       )}
 
       {error && <div className="inline-alert doctor-alert page-shell"><AlertCircle size={17} /><span>{error}</span></div>}
+
+      <section className="waiting-room-brief page-shell" aria-label="Tenstorrent waiting-room brief">
+        <div className="waiting-brief-icon"><Sparkles size={19} /></div>
+        <div className="waiting-brief-content">
+          <div className="waiting-brief-title">
+            <div>
+              <span>Tenstorrent queue brief</span>
+              <h2>Waiting room, at a glance</h2>
+            </div>
+            <span className="waiting-brief-model">Qwen3 32B</span>
+          </div>
+
+          {loadingWaitingBrief && !waitingBrief ? (
+            <p className="waiting-brief-status"><LoaderCircle className="spin" size={15} /> Reading the waiting room…</p>
+          ) : waitingBrief ? (
+            <p className="waiting-brief-summary">{waitingBrief.summary}</p>
+          ) : (
+            <p className="waiting-brief-summary is-unavailable">The queue brief is temporarily unavailable.</p>
+          )}
+
+          <div className="waiting-brief-meta">
+            {waitingBrief && (
+              <>
+                <span>{waitingBrief.patientCount} patient{waitingBrief.patientCount === 1 ? "" : "s"} waiting</span>
+                <span>Generated {shortTime(waitingBrief.generatedAt)}</span>
+              </>
+            )}
+            {waitingBriefError && <span className="waiting-brief-error"><AlertCircle size={13} /> {waitingBriefError}</span>}
+          </div>
+        </div>
+        <button
+          className="waiting-brief-refresh"
+          type="button"
+          onClick={() => void loadWaitingBrief()}
+          disabled={loadingWaitingBrief}
+          aria-label="Refresh the Tenstorrent waiting-room brief"
+        >
+          <RefreshCw className={loadingWaitingBrief ? "spin" : ""} size={16} />
+          <span>Refresh brief</span>
+        </button>
+      </section>
 
       <div className="clinical-workspace page-shell">
         <aside className="patient-queue">

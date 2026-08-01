@@ -22,6 +22,7 @@ test("defines both views and keeps provider credentials server-side", async () =
     openaiRoute,
     inworldRoute,
     settingsRoute,
+    waitingSummaryRoute,
   ] = await Promise.all([
     readFile(new URL("../app/patient/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/doctor/page.tsx", import.meta.url), "utf8"),
@@ -30,6 +31,7 @@ test("defines both views and keeps provider credentials server-side", async () =
     readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/settings/voice-provider/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
   ]);
   assert.match(patientPage, /PatientIntake/);
   assert.match(doctorPage, /DoctorWorkspace/);
@@ -47,6 +49,9 @@ test("defines both views and keeps provider credentials server-side", async () =
   assert.match(doctorClient, /OpenAI Realtime/);
   assert.match(doctorClient, /Inworld Realtime/);
   assert.match(doctorClient, /Changes apply to new intake sessions only/);
+  assert.match(doctorClient, /Waiting room, at a glance/);
+  assert.match(doctorClient, /Qwen3 32B/);
+  assert.match(doctorClient, /\/api\/doctor\/waiting-summary/);
   assert.match(patientClient, /\/api\/settings\/voice-provider/);
   assert.match(patientClient, /\/api\/realtime\/token/);
   assert.match(patientClient, /\/api\/inworld\/session/);
@@ -57,9 +62,14 @@ test("defines both views and keeps provider credentials server-side", async () =
   assert.match(inworldRoute, /v1\/realtime\/ice-servers/);
   assert.match(inworldRoute, /v1\/realtime\/calls/);
   assert.match(inworldRoute, /INWORLD_API_KEY/);
+  assert.match(waitingSummaryRoute, /console\.tenstorrent\.com\/v1\/chat\/completions/);
+  assert.match(waitingSummaryRoute, /Qwen\/Qwen3-32B/);
+  assert.match(waitingSummaryRoute, /TT_KEY/);
+  assert.match(waitingSummaryRoute, /status !== "reviewed"/);
+  assert.match(waitingSummaryRoute, /chat_template_kwargs: \{ enable_thinking: false \}/);
   assert.match(settingsRoute, /getVoiceProviderSetting/);
   assert.match(settingsRoute, /setVoiceProviderSetting/);
-  assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY/);
+  assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY|TT_KEY/);
 
   await assert.rejects(access(new URL("../app/_sites-preview", import.meta.url)));
   const envContents = await readFile(new URL("../.gitignore", import.meta.url), "utf8");
@@ -78,6 +88,10 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(sharedSession, /patch_intake/);
   assert.match(sharedSession, /complete_intake/);
   assert.match(sharedSession, /Do not repeat, paraphrase, summarize, or read back what the patient just said/);
+  assert.match(sharedSession, /exactly one direct question/);
+  assert.match(sharedSession, /under 12 spoken words/);
+  assert.match(sharedSession, /What day in November\?/);
+  assert.match(sharedSession, /Never say “I’m taking notes as we go\.”/);
   assert.match(sharedSession, /Call routine note-taking tools silently/);
   assert.match(sharedSession, /invite corrections once/);
   assert.match(openaiRoute, /gpt-realtime-2\.1/);
@@ -110,7 +124,7 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(clinicianClient, /Suggested routing/);
 });
 
-test("keeps long live captions stable instead of rushing or using fixed-height movement", async () => {
+test("keeps long live captions stable inside a fixed, internally scrolling stage", async () => {
   const [captionHook, caption, patientClient, styles] = await Promise.all([
     readFile(new URL("../components/useSmoothStreamingText.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/SmoothStreamingCaption.tsx", import.meta.url), "utf8"),
@@ -123,8 +137,9 @@ test("keeps long live captions stable instead of rushing or using fixed-height m
   assert.match(caption, /paragraph\.scrollTop = paragraph\.scrollHeight/);
   assert.match(patientClient, /CAPTION_SETTLE_MS = 180/);
   assert.match(styles, /height: clamp\(216px, 25vh, 258px\)/);
-  assert.match(styles, /max-height: 5\.75em/);
-  assert.match(styles, /@keyframes patient-turn-settle/);
+  assert.match(styles, /\.live-transcript-turn\.is-current \{[\s\S]*height: 96px;[\s\S]*contain: layout paint;/);
+  assert.match(styles, /\.live-transcript-turn\.is-current p \{[\s\S]*height: 100%;[\s\S]*max-height: none;/);
+  assert.doesNotMatch(styles, /@keyframes patient-turn-settle/);
   assert.doesNotMatch(styles, /translateY\(-71px\)/);
 });
 
