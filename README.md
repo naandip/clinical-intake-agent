@@ -1,20 +1,22 @@
 # Nursai
 
-Nursai is a voice-first patient intake prototype. A patient talks naturally with an Inworld Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
+Nursai is a voice-first patient intake prototype. A patient talks naturally with a realtime voice agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, the full source transcript, and admin voice-provider settings.
 
 ## Architecture
 
-- **Voice:** browser WebRTC to Inworld Realtime, using Inworld STT/TTS and `google-ai-studio/gemini-2.5-flash` for the conversation, with semantic turn detection, interruption, streaming audio, and live transcription.
+- **Voice:** browser WebRTC to OpenAI Realtime (`gpt-realtime-2.1`) by default, with semantic turn detection, interruption, streaming audio, and live transcription. Inworld Realtime remains available as an optional provider.
 - **Note-taking:** Realtime function calls invoke `patch_intake` as information is provided and `complete_intake` after the patient reviews the summary.
-- **Persistence:** Cloudflare D1 stores patient records, structured intake fields, evidence, and transcript entries.
-- **Security boundary:** the long-lived Inworld Base64 credential remains in the server environment. The browser receives only a short-lived Inworld JWT.
+- **Persistence:** Cloudflare D1 stores patient records, structured intake fields, evidence, transcript entries, and the active voice-provider setting.
+- **Admin control:** the clinician workspace can switch between OpenAI and Inworld. The change applies to newly started intakes and never changes an active call mid-session.
+- **Security boundary:** long-lived provider credentials remain in the server environment. The browser receives only a short-lived OpenAI client secret or Inworld JWT.
 
 ## Local development
 
-Use Node 22.13 or newer. Add the Base64 credential from the Inworld API Keys page to an ignored `.env` file:
+Use Node 22.13 or newer. Add the OpenAI key and, if you plan to test the optional provider, the Base64 credential from the Inworld API Keys page to an ignored `.env` file:
 
 ```bash
-INWORLD_API_KEY=...
+OPENAI_KEY=...
+INWORLD_API_KEY=... # optional unless Inworld is selected
 ```
 
 Then run:

@@ -24,6 +24,7 @@ import {
   type IntakeFieldKey,
   type Patient,
 } from "@/lib/intake";
+import type { VoiceProvider } from "@/lib/voice-provider";
 import { VoiceAura, type AuraPhase } from "@/components/VoiceAura";
 import {
   SmoothStreamingCaption,
@@ -53,11 +54,12 @@ type RealtimeEvent = {
   response?: { output?: Array<Record<string, unknown>> };
 };
 
-type InworldSessionBootstrap = {
+type RealtimeSessionBootstrap = {
+  provider: VoiceProvider;
   token: string;
   callsUrl: string;
   iceServers: RTCIceServer[];
-  session: Record<string, unknown>;
+  session?: Record<string, unknown>;
 };
 
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
@@ -257,6 +259,24 @@ export function PatientIntake() {
     sendEvent({ type: "response.create" });
   }, [sendEvent]);
 
+  const beginConversation = useCallback(() => {
+    if (sessionConfiguredRef.current) return;
+    sessionConfiguredRef.current = true;
+    setPhase("thinking");
+    sendEvent({
+      type: "conversation.item.create",
+      item: {
+        type: "message",
+        role: "user",
+        content: [{
+          type: "input_text",
+          text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
+        }],
+      },
+    });
+    sendEvent({ type: "response.create" });
+  }, [sendEvent]);
+
   const handleToolCall = useCallback(async (
     callId: string,
     name: string,
@@ -340,22 +360,7 @@ export function PatientIntake() {
       (item) => item.type === "function_call",
     );
 
-    if (type === "session.updated" && !sessionConfiguredRef.current) {
-      sessionConfiguredRef.current = true;
-      setPhase("thinking");
-      sendEvent({
-        type: "conversation.item.create",
-        item: {
-          type: "message",
-          role: "user",
-          content: [{
-            type: "input_text",
-            text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
-          }],
-        },
-      });
-      sendEvent({ type: "response.create" });
-    }
+    if (type === "session.updated") beginConversation();
 
     if (type === "response.done" && Array.isArray(responseOutput)) {
       for (const item of responseOutput) {
@@ -427,9 +432,9 @@ export function PatientIntake() {
       setError(event.error?.message || "The voice session reported an error.");
     }
   }, [
+    beginConversation,
     handleToolCall,
     recordTranscript,
-    sendEvent,
   ]);
 
   useEffect(() => {
@@ -490,14 +495,35 @@ export function PatientIntake() {
       setPatient(patientResult.patient);
       patientIdRef.current = patientResult.patient.id;
 
-      const tokenResponse = await fetch("/api/inworld/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patientId: patientResult.patient.id }),
-      });
-      const sessionResult = await responseJson<InworldSessionBootstrap>(tokenResponse);
-      if (!sessionResult.token || !sessionResult.callsUrl || !sessionResult.session) {
-        throw new Error("The Inworld voice session configuration was incomplete.");
+      const settingsResponse = await fetch("/api/settings/voice-provider", { cache: "no-store" });
+      const settings = await responseJson<{ provider: VoiceProvider }>(settingsResponse);
+
+      let sessionResult: RealtimeSessionBootstrap;
+      if (settings.provider === "inworld") {
+        const tokenResponse = await fetch("/api/inworld/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patientId: patientResult.patient.id }),
+        });
+        const inworldSession = await responseJson<Omit<RealtimeSessionBootstrap, "provider">>(tokenResponse);
+        if (!inworldSession.token || !inworldSession.callsUrl || !inworldSession.session) {
+          throw new Error("The Inworld voice session configuration was incomplete.");
+        }
+        sessionResult = { provider: "inworld", ...inworldSession };
+      } else {
+        const tokenResponse = await fetch("/api/realtime/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patientId: patientResult.patient.id }),
+        });
+        const tokenResult = await responseJson<{ value: string }>(tokenResponse);
+        if (!tokenResult.value) throw new Error("The OpenAI voice session credential was missing.");
+        sessionResult = {
+          provider: "openai",
+          token: tokenResult.value,
+          callsUrl: "https://api.openai.com/v1/realtime/calls",
+          iceServers: [],
+        };
       }
 
       const peer = new RTCPeerConnection({ iceServers: sessionResult.iceServers || [] });
@@ -521,17 +547,23 @@ export function PatientIntake() {
         eventHandlerRef.current(parseJson<RealtimeEvent>(String(message.data), {}));
       };
       channel.onopen = () => {
-        setPhase("thinking");
-        sendEvent({
-          type: "session.update",
-          session: sessionResult.session,
-        });
+        if (sessionResult.provider === "inworld" && sessionResult.session) {
+          setPhase("thinking");
+          sendEvent({
+            type: "session.update",
+            session: sessionResult.session,
+          });
+        } else {
+          beginConversation();
+        }
       };
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      await waitForIceGathering(peer);
-      const localSdp = peer.localDescription?.sdp || offer.sdp;
+      if (sessionResult.provider === "inworld") await waitForIceGathering(peer);
+      const localSdp = sessionResult.provider === "inworld"
+        ? peer.localDescription?.sdp || offer.sdp
+        : offer.sdp;
       if (!localSdp) throw new Error("The browser could not create a WebRTC offer.");
 
       const sdpResponse = await fetch(sessionResult.callsUrl, {
@@ -544,13 +576,14 @@ export function PatientIntake() {
       });
       if (!sdpResponse.ok) {
         const message = await sdpResponse.text();
-        throw new Error(message || "Inworld could not establish the voice call.");
+        const providerName = sessionResult.provider === "openai" ? "OpenAI" : "Inworld";
+        throw new Error(message || `${providerName} could not establish the voice call.`);
       }
       const contentType = sdpResponse.headers.get("content-type") || "";
       const answerSdp = contentType.includes("application/json")
         ? ((await sdpResponse.json()) as { sdp?: string }).sdp
         : await sdpResponse.text();
-      if (!answerSdp) throw new Error("Inworld returned an empty WebRTC answer.");
+      if (!answerSdp) throw new Error("The voice provider returned an empty WebRTC answer.");
       await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
     } catch (startError) {
       closeConnections();
@@ -563,7 +596,7 @@ export function PatientIntake() {
       );
       setPhase("error");
     }
-  }, [attachAnalyser, closeConnections, sendEvent]);
+  }, [attachAnalyser, beginConversation, closeConnections, sendEvent]);
 
   const endConversation = useCallback(() => {
     closeConnections();

@@ -17,12 +17,15 @@ import {
   LoaderCircle,
   MessageSquareText,
   Pill,
+  Radio,
   RefreshCw,
   Search,
+  Settings2,
   ShieldCheck,
   Sparkles,
   Stethoscope,
   UsersRound,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -32,6 +35,7 @@ import {
   type Patient,
   type PatientListItem,
 } from "@/lib/intake";
+import type { VoiceProvider } from "@/lib/voice-provider";
 
 type QueueFilter = "all" | "ready" | "in_progress" | "priority";
 type ChartTab = "overview" | "history" | "transcript";
@@ -95,6 +99,31 @@ export function DoctorWorkspace() {
   const [loadingPatient, setLoadingPatient] = useState(false);
   const [error, setError] = useState("");
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>("openai");
+  const [draftVoiceProvider, setDraftVoiceProvider] = useState<VoiceProvider>("openai");
+  const [loadingSettings, setLoadingSettings] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsSaved, setSettingsSaved] = useState(false);
+
+  const loadVoiceSettings = useCallback(async () => {
+    setLoadingSettings(true);
+    try {
+      const result = await getJson<{ provider: VoiceProvider }>("/api/settings/voice-provider");
+      setVoiceProvider(result.provider);
+      setDraftVoiceProvider(result.provider);
+      setSettingsError("");
+    } catch (settingsLoadError) {
+      setSettingsError(
+        settingsLoadError instanceof Error
+          ? settingsLoadError.message
+          : "Voice settings could not be loaded.",
+      );
+    } finally {
+      setLoadingSettings(false);
+    }
+  }, []);
 
   const loadList = useCallback(async (silent = false) => {
     if (!silent) setLoadingList(true);
@@ -133,6 +162,11 @@ export function DoctorWorkspace() {
       window.clearInterval(interval);
     };
   }, [loadList]);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => void loadVoiceSettings(), 0);
+    return () => window.clearTimeout(initial);
+  }, [loadVoiceSettings]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -184,6 +218,35 @@ export function DoctorWorkspace() {
     if (selectedId) void loadPatient(selectedId, true);
   }, [loadList, loadPatient, selectedId]);
 
+  const saveVoiceSettings = useCallback(async () => {
+    setSavingSettings(true);
+    setSettingsError("");
+    setSettingsSaved(false);
+    try {
+      const response = await fetch("/api/settings/voice-provider", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: draftVoiceProvider }),
+      });
+      const result = (await response.json()) as { provider?: VoiceProvider; error?: string };
+      if (!response.ok || !result.provider) {
+        throw new Error(result.error || "Voice settings could not be saved.");
+      }
+      setVoiceProvider(result.provider);
+      setDraftVoiceProvider(result.provider);
+      setSettingsSaved(true);
+      window.setTimeout(() => setSettingsSaved(false), 2200);
+    } catch (settingsSaveError) {
+      setSettingsError(
+        settingsSaveError instanceof Error
+          ? settingsSaveError.message
+          : "Voice settings could not be saved.",
+      );
+    } finally {
+      setSavingSettings(false);
+    }
+  }, [draftVoiceProvider]);
+
   return (
     <section className="doctor-shell">
       <header className="workspace-heading page-shell">
@@ -195,11 +258,111 @@ export function DoctorWorkspace() {
         <div className="workspace-summary">
           <div><span>{counts.ready}</span><small>Ready to review</small></div>
           <div><span>{counts.priority}</span><small>Priority</small></div>
+          <button
+            className={`voice-settings-trigger ${settingsOpen ? "active" : ""}`}
+            type="button"
+            onClick={() => setSettingsOpen((current) => !current)}
+            aria-expanded={settingsOpen}
+          >
+            <Settings2 size={17} />
+            <span>
+              <small>Voice engine</small>
+              <strong>{loadingSettings ? "Loading…" : voiceProvider === "openai" ? "OpenAI" : "Inworld"}</strong>
+            </span>
+          </button>
           <button className="icon-button" type="button" onClick={refreshAll} aria-label="Refresh patient data">
             <RefreshCw size={18} />
           </button>
         </div>
       </header>
+
+      {settingsOpen && (
+        <section className="voice-settings-panel page-shell" aria-label="Admin voice settings">
+          <div className="voice-settings-card">
+            <div className="voice-settings-heading">
+              <div className="voice-settings-icon"><Radio size={19} /></div>
+              <div>
+                <span>Admin settings</span>
+                <h2>Realtime voice provider</h2>
+                <p>Choose the engine used when a patient starts a new intake.</p>
+              </div>
+              <button
+                className="settings-close"
+                type="button"
+                onClick={() => {
+                  setDraftVoiceProvider(voiceProvider);
+                  setSettingsError("");
+                  setSettingsOpen(false);
+                }}
+                aria-label="Close admin settings"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="voice-provider-options" aria-label="Available voice providers">
+              <button
+                className={`voice-provider-option ${draftVoiceProvider === "openai" ? "selected" : ""}`}
+                type="button"
+                onClick={() => {
+                  setDraftVoiceProvider("openai");
+                  setSettingsSaved(false);
+                }}
+                aria-pressed={draftVoiceProvider === "openai"}
+                disabled={loadingSettings}
+              >
+                <span className="provider-radio"><span /></span>
+                <span className="provider-copy">
+                  <span className="provider-title">
+                    <strong>OpenAI Realtime</strong>
+                    <small>Recommended default</small>
+                  </span>
+                  <span>Original low-latency voice path using GPT Realtime, semantic turn detection, and the proven Nursai pacing.</span>
+                </span>
+                {voiceProvider === "openai" && <span className="active-provider-badge"><Check size={12} /> Active</span>}
+              </button>
+
+              <button
+                className={`voice-provider-option ${draftVoiceProvider === "inworld" ? "selected" : ""}`}
+                type="button"
+                onClick={() => {
+                  setDraftVoiceProvider("inworld");
+                  setSettingsSaved(false);
+                }}
+                aria-pressed={draftVoiceProvider === "inworld"}
+                disabled={loadingSettings}
+              >
+                <span className="provider-radio"><span /></span>
+                <span className="provider-copy">
+                  <span className="provider-title">
+                    <strong>Inworld Realtime</strong>
+                    <small>Optional</small>
+                  </span>
+                  <span>Ready for future evaluation. Requires an Inworld account with Realtime tool calling enabled and sufficient credits.</span>
+                </span>
+                {voiceProvider === "inworld" && <span className="active-provider-badge"><Check size={12} /> Active</span>}
+              </button>
+            </div>
+
+            {settingsError && (
+              <div className="voice-settings-message is-error"><AlertCircle size={15} /> {settingsError}</div>
+            )}
+
+            <div className="voice-settings-footer">
+              <p><ShieldCheck size={14} /> Changes apply to new intake sessions only. Active calls are not interrupted.</p>
+              <button
+                className="save-settings-button"
+                type="button"
+                onClick={() => void saveVoiceSettings()}
+                disabled={loadingSettings || savingSettings || draftVoiceProvider === voiceProvider}
+              >
+                {savingSettings ? <LoaderCircle className="spin" size={16} /> : settingsSaved ? <Check size={16} /> : <Settings2 size={16} />}
+                {savingSettings ? "Saving…" : settingsSaved ? "Saved" : "Save provider"}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {error && <div className="inline-alert doctor-alert page-shell"><AlertCircle size={17} /><span>{error}</span></div>}
 

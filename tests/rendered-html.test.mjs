@@ -13,13 +13,23 @@ test("defines the patient-or-clinician entry point", async () => {
   assert.doesNotMatch(page, /Your site is taking shape|react-loading-skeleton/);
 });
 
-test("defines both application views and keeps the Inworld key server-side", async () => {
-  const [patientPage, doctorPage, patientClient, doctorClient, sessionRoute] = await Promise.all([
+test("defines both views and keeps provider credentials server-side", async () => {
+  const [
+    patientPage,
+    doctorPage,
+    patientClient,
+    doctorClient,
+    openaiRoute,
+    inworldRoute,
+    settingsRoute,
+  ] = await Promise.all([
     readFile(new URL("../app/patient/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/doctor/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/settings/voice-provider/route.ts", import.meta.url), "utf8"),
   ]);
   assert.match(patientPage, /PatientIntake/);
   assert.match(doctorPage, /DoctorWorkspace/);
@@ -33,13 +43,23 @@ test("defines both application views and keeps the Inworld key server-side", asy
   assert.match(patientClient, /Your intake details/);
   assert.match(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
+  assert.match(doctorClient, /Admin settings/);
+  assert.match(doctorClient, /OpenAI Realtime/);
+  assert.match(doctorClient, /Inworld Realtime/);
+  assert.match(doctorClient, /Changes apply to new intake sessions only/);
+  assert.match(patientClient, /\/api\/settings\/voice-provider/);
+  assert.match(patientClient, /\/api\/realtime\/token/);
   assert.match(patientClient, /\/api\/inworld\/session/);
   assert.match(patientClient, /session\.update/);
-  assert.match(sessionRoute, /auth\/v1\/tokens\/token:generate/);
-  assert.match(sessionRoute, /v1\/realtime\/ice-servers/);
-  assert.match(sessionRoute, /v1\/realtime\/calls/);
-  assert.match(sessionRoute, /INWORLD_API_KEY/);
-  assert.doesNotMatch(`${patientClient}\n${sessionRoute}`, /api\.openai\.com|OPENAI_KEY|gpt-realtime/);
+  assert.match(openaiRoute, /api\.openai\.com\/v1\/realtime\/client_secrets/);
+  assert.match(openaiRoute, /OPENAI_KEY/);
+  assert.match(inworldRoute, /auth\/v1\/tokens\/token:generate/);
+  assert.match(inworldRoute, /v1\/realtime\/ice-servers/);
+  assert.match(inworldRoute, /v1\/realtime\/calls/);
+  assert.match(inworldRoute, /INWORLD_API_KEY/);
+  assert.match(settingsRoute, /getVoiceProviderSetting/);
+  assert.match(settingsRoute, /setVoiceProviderSetting/);
+  assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY/);
 
   await assert.rejects(access(new URL("../app/_sites-preview", import.meta.url)));
   const envContents = await readFile(new URL("../.gitignore", import.meta.url), "utf8");
@@ -47,26 +67,33 @@ test("defines both application views and keeps the Inworld key server-side", asy
 });
 
 test("defines structured note-taking and clinician completion tools", async () => {
-  const [sessionRoute, patientClient, clinicianClient] = await Promise.all([
+  const [sharedSession, openaiRoute, inworldRoute, patientClient, clinicianClient] = await Promise.all([
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(sessionRoute, /patch_intake/);
-  assert.match(sessionRoute, /complete_intake/);
-  assert.match(sessionRoute, /google-ai-studio\/gemini-2\.5-flash/);
-  assert.match(sessionRoute, /inworld\/inworld-stt-1/);
-  assert.match(sessionRoute, /inworld-tts-2/);
-  assert.match(sessionRoute, /voice: "Olivia"/);
-  assert.match(sessionRoute, /semantic_vad/);
-  assert.match(sessionRoute, /eagerness: "low"/);
-  assert.match(sessionRoute, /create_response: true/);
-  assert.match(sessionRoute, /max_output_tokens: 900/);
-  assert.match(sessionRoute, /auto_tool_response: false/);
-  assert.doesNotMatch(sessionRoute, /silence_duration_ms/);
-  assert.doesNotMatch(sessionRoute, /delay: "minimal"/);
-  assert.doesNotMatch(sessionRoute, /RESPONSE_HANDOFF_DELAY_MS/);
+  assert.match(sharedSession, /patch_intake/);
+  assert.match(sharedSession, /complete_intake/);
+  assert.match(openaiRoute, /gpt-realtime-2\.1/);
+  assert.match(openaiRoute, /gpt-live-transcribe/);
+  assert.match(openaiRoute, /voice: "marin", speed: 1\.02/);
+  assert.match(openaiRoute, /noise_reduction: \{ type: "near_field" \}/);
+  assert.match(inworldRoute, /google-ai-studio\/gemini-2\.5-flash/);
+  assert.match(inworldRoute, /inworld\/inworld-stt-1/);
+  assert.match(inworldRoute, /inworld-tts-2/);
+  assert.match(inworldRoute, /voice: "Olivia"/);
+  for (const sessionRoute of [openaiRoute, inworldRoute]) {
+    assert.match(sessionRoute, /semantic_vad/);
+    assert.match(sessionRoute, /eagerness: "low"/);
+    assert.match(sessionRoute, /create_response: true/);
+    assert.match(sessionRoute, /max_output_tokens: 900/);
+    assert.doesNotMatch(sessionRoute, /silence_duration_ms/);
+    assert.doesNotMatch(sessionRoute, /RESPONSE_HANDOFF_DELAY_MS/);
+  }
+  assert.match(inworldRoute, /auto_tool_response: false/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
   assert.match(clinicianClient, /Full history/);
@@ -75,18 +102,34 @@ test("defines structured note-taking and clinician completion tools", async () =
 });
 
 test("keeps a small required intake core and enforces it before completion", async () => {
-  const [intake, sessionRoute, completeRoute] = await Promise.all([
+  const [intake, sharedSession, completeRoute] = await Promise.all([
     readFile(new URL("../lib/intake.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/patients/[id]/complete/route.ts", import.meta.url), "utf8"),
   ]);
 
   for (const field of ["full_name", "date_of_birth", "reason_for_visit", "medications", "allergies"]) {
     assert.match(intake, new RegExp(`"${field}"`));
   }
-  assert.match(sessionRoute, /Start the required core in this order: full name, date of birth, reason for visit, current medications, then allergies/);
-  assert.match(sessionRoute, /first spoken question must be for their full name/);
-  assert.match(sessionRoute, /remaining fields only when they are relevant/);
+  assert.match(sharedSession, /Start the required core in this order: full name, date of birth, reason for visit, current medications, then allergies/);
+  assert.match(sharedSession, /first spoken question must be for their full name/);
+  assert.match(sharedSession, /remaining fields only when they are relevant/);
   assert.match(completeRoute, /getMissingRequiredIntakeFields/);
   assert.match(completeRoute, /status: 409/);
+});
+
+test("stores the voice provider centrally with OpenAI as the safe default", async () => {
+  const [provider, settings, schema, migration] = await Promise.all([
+    readFile(new URL("../lib/voice-provider.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/settings.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0001_dry_ogun.sql", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(provider, /DEFAULT_VOICE_PROVIDER: VoiceProvider = "openai"/);
+  assert.match(provider, /\["openai", "inworld"\]/);
+  assert.match(settings, /voice_provider/);
+  assert.match(settings, /ON CONFLICT\(key\) DO UPDATE/);
+  assert.match(schema, /sqliteTable\("app_settings"/);
+  assert.match(migration, /CREATE TABLE `app_settings`/);
 });
