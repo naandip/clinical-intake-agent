@@ -1554,6 +1554,8 @@ input:focus-visible {
 .patient-queue {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   background: #fafaf7;
   flex-direction: column;
@@ -1675,6 +1677,9 @@ input:focus-visible {
 .patient-list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
   flex: 1;
 }
 
@@ -1862,6 +1867,7 @@ input:focus-visible {
   height: 100%;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--paper);
   grid-template-rows: auto auto minmax(0, 1fr);
 }
@@ -2033,6 +2039,22 @@ input:focus-visible {
   min-height: 0;
   padding: 18px 22px 26px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
+}
+
+.patient-list::-webkit-scrollbar,
+.chart-content::-webkit-scrollbar {
+  width: 9px;
+}
+
+.patient-list::-webkit-scrollbar-thumb,
+.chart-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(82, 104, 108, 0.32);
+  background-clip: padding-box;
 }
 
 .chart-refreshing {
