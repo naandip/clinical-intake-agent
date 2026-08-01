@@ -39,6 +39,8 @@ type SessionTurn = {
   text: string;
 };
 
+const RESPONSE_HANDOFF_DELAY_MS = 240;
+
 type RealtimeEvent = {
   type?: string;
   delta?: string;
@@ -153,11 +155,26 @@ export function PatientIntake() {
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
   const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
+  const responseDelayRef = useRef<number | null>(null);
 
   const sendEvent = useCallback((event: Record<string, unknown>) => {
     const channel = channelRef.current;
     if (channel?.readyState === "open") channel.send(JSON.stringify(event));
   }, []);
+
+  const clearPendingResponse = useCallback(() => {
+    if (responseDelayRef.current === null) return;
+    window.clearTimeout(responseDelayRef.current);
+    responseDelayRef.current = null;
+  }, []);
+
+  const scheduleResponse = useCallback(() => {
+    clearPendingResponse();
+    responseDelayRef.current = window.setTimeout(() => {
+      responseDelayRef.current = null;
+      sendEvent({ type: "response.create" });
+    }, RESPONSE_HANDOFF_DELAY_MS);
+  }, [clearPendingResponse, sendEvent]);
 
   const attachAnalyser = useCallback(async (
     stream: MediaStream,
@@ -325,6 +342,7 @@ export function PatientIntake() {
     }
 
     if (type === "input_audio_buffer.speech_started") {
+      clearPendingResponse();
       setActiveSpeaker("patient");
       setPhase("listening");
       setCaptionFinalized({ patient: false, agent: true });
@@ -332,6 +350,7 @@ export function PatientIntake() {
       agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
       setPhase("thinking");
+      scheduleResponse();
     } else if (type === "conversation.item.input_audio_transcription.delta") {
       setActiveSpeaker("patient");
       if (event.delta) patientCaptionRef.current?.append(event.delta);
@@ -382,8 +401,10 @@ export function PatientIntake() {
       setError(event.error?.message || "The voice session reported an error.");
     }
   }, [
+    clearPendingResponse,
     handleToolCall,
     recordTranscript,
+    scheduleResponse,
   ]);
 
   useEffect(() => {
@@ -392,6 +413,7 @@ export function PatientIntake() {
 
   const closeConnections = useCallback(() => {
     endingRef.current = true;
+    clearPendingResponse();
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -409,9 +431,13 @@ export function PatientIntake() {
     outputAnalyserRef.current = null;
     silentGainRef.current = null;
     audioContextRef.current = null;
-  }, []);
+  }, [clearPendingResponse]);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
+
+  useEffect(() => {
+    if (phase === "complete") closeConnections();
+  }, [closeConnections, phase]);
 
   const startIntake = useCallback(async () => {
     setError("");
@@ -476,7 +502,7 @@ export function PatientIntake() {
             role: "user",
             content: [{
               type: "input_text",
-              text: "The patient is ready. Begin now with your brief welcome and first question.",
+              text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
             }],
           },
         });
@@ -598,7 +624,7 @@ export function PatientIntake() {
           </div>
           <div className="lobby-caption-preview">
             <span>Nursai</span>
-            <p>What would you like your care team to understand today?</p>
+            <p>Before we begin, what’s your full name?</p>
           </div>
           <div className="lobby-control-preview">
             <span><Mic size={17} /></span>
@@ -615,6 +641,111 @@ export function PatientIntake() {
         <p className="medical-note">
           <AlertTriangle size={14} /> If you may be having a medical emergency, call local emergency services now.
         </p>
+      </section>
+    );
+  }
+
+  if (phase === "complete" || phase === "ended") {
+    const intakeComplete = phase === "complete" && patient?.status === "ready";
+    const capturedSections = Object.entries(fieldsBySection)
+      .map(([section, fields]) => ({
+        section,
+        fields: fields.filter((field) => field.value.trim()),
+      }))
+      .filter(({ fields }) => fields.length > 0);
+
+    return (
+      <section className="intake-end-screen page-shell">
+        <div className={`intake-end-hero ${intakeComplete ? "is-complete" : "is-paused"}`}>
+          <div className="intake-end-icon" aria-hidden="true">
+            {intakeComplete ? <CheckCircle2 size={31} /> : <ClipboardCheck size={29} />}
+          </div>
+          <span className="product-kicker">
+            {intakeComplete ? "Intake complete" : "Session ended"}
+          </span>
+          <h1>{intakeComplete ? "You’re all set." : "Your progress is saved."}</h1>
+          <p>
+            {intakeComplete
+              ? "Your conversation has been organized into a clear intake for your care team to review."
+              : "Everything collected so far is below. You can start a new intake whenever you’re ready."}
+          </p>
+          <div className="intake-end-metrics" aria-label="Intake status">
+            <span><Check size={15} /> {patient?.completedFields || 0} details collected</span>
+            <span><ShieldCheck size={15} /> {intakeComplete ? "Ready for clinician review" : "Saved privately"}</span>
+            {patient?.id && <span className="intake-record-id">Record {patient.id}</span>}
+          </div>
+        </div>
+
+        <div className="intake-end-grid">
+          <article className="collected-form-card">
+            <div className="intake-end-card-heading">
+              <div>
+                <span className="product-kicker"><ClipboardCheck size={13} /> Collected form</span>
+                <h2>Your intake details</h2>
+              </div>
+              <span className="collected-count">{patient?.completedFields || 0}</span>
+            </div>
+
+            {capturedSections.length ? (
+              <div className="collected-sections">
+                {capturedSections.map(({ section, fields }) => (
+                  <section className="collected-section" key={section}>
+                    <h3>{section}</h3>
+                    <div className="collected-field-grid">
+                      {fields.map((field) => (
+                        <div className="collected-field" key={field.key}>
+                          <span>{field.label}</span>
+                          <p>{field.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className="collected-empty-state">No intake details were collected in this session.</div>
+            )}
+          </article>
+
+          <aside className="intake-end-summary">
+            <div className="end-summary-status">
+              <span><Sparkles size={17} /></span>
+              <div>
+                <small>{intakeComplete ? "Prepared summary" : "Session status"}</small>
+                <strong>{intakeComplete ? "Ready for review" : "Intake not completed"}</strong>
+              </div>
+            </div>
+
+            {intakeComplete ? (
+              <>
+                <div className="end-summary-copy">
+                  <h2>What your care team will see</h2>
+                  <p>{patient?.summary || "Your captured information is ready for clinician review."}</p>
+                </div>
+                <div className="end-routing-card">
+                  <span>Suggested routing</span>
+                  <strong>{patient?.suggestedSpecialty || "Clinical review"}</strong>
+                  {patient?.routingReason && <p>{patient.routingReason}</p>}
+                </div>
+                <p className="end-review-note">
+                  <ShieldCheck size={15} /> A clinician reviews the note and makes all care decisions.
+                </p>
+              </>
+            ) : (
+              <div className="end-summary-copy">
+                <h2>This intake is unfinished</h2>
+                <p>
+                  The required details were not all confirmed, so this record has not been marked
+                  ready for clinician review.
+                </p>
+              </div>
+            )}
+
+            <button className="end-restart-button" type="button" onClick={resetIntake}>
+              <RefreshCw size={17} /> Start another intake
+            </button>
+          </aside>
+        </div>
       </section>
     );
   }
@@ -665,26 +796,11 @@ export function PatientIntake() {
               <span>Live transcript</span>
               <small>Recent turns stay in view</small>
             </div>
-            <div className="live-transcript-feed" aria-live="polite" aria-atomic="false">
-              {turns.slice(-2).map((turn, index, visibleTurns) => (
-                <div
-                  className={`live-transcript-turn turn-${turn.speaker} ${index === visibleTurns.length - 1 ? "is-latest" : ""}`}
-                  key={turn.id}
-                >
-                  <span>{turn.speaker === "patient" ? "You" : "N"}</span>
-                  <p>{turn.text}</p>
-                </div>
-              ))}
-              <div className={`live-transcript-turn turn-patient is-current ${captionFinalized.patient ? "is-hidden" : ""}`}>
-                <span>You</span>
-                <SmoothStreamingCaption
-                  ref={patientCaptionRef}
-                  active={!captionFinalized.patient}
-                  charactersPerSecond={48}
-                  placeholder={patientPlaceholder}
-                  streaming={active && activeSpeaker === "patient"}
-                />
-              </div>
+            <div
+              className={`live-transcript-feed ${captionFinalized.agent ? "" : "agent-entering"}`}
+              aria-live="polite"
+              aria-atomic="false"
+            >
               <div className={`live-transcript-turn turn-agent is-current ${captionFinalized.agent ? "is-hidden" : ""}`}>
                 <span>N</span>
                 <SmoothStreamingCaption
@@ -695,6 +811,25 @@ export function PatientIntake() {
                   streaming={active && activeSpeaker === "agent"}
                 />
               </div>
+              <div className={`live-transcript-turn turn-patient is-current ${captionFinalized.patient ? "is-hidden" : ""}`}>
+                <span>You</span>
+                <SmoothStreamingCaption
+                  ref={patientCaptionRef}
+                  active={!captionFinalized.patient}
+                  charactersPerSecond={48}
+                  placeholder={patientPlaceholder}
+                  streaming={active && activeSpeaker === "patient"}
+                />
+              </div>
+              {turns.slice(-2).reverse().map((turn, index) => (
+                <div
+                  className={`live-transcript-turn turn-${turn.speaker} ${index === 0 ? "is-latest" : ""}`}
+                  key={turn.id}
+                >
+                  <span>{turn.speaker === "patient" ? "You" : "N"}</span>
+                  <p>{turn.text}</p>
+                </div>
+              ))}
             </div>
           </div>
 

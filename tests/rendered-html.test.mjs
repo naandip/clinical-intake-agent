@@ -28,7 +28,10 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.match(patientClient, /VoiceAura/);
   assert.match(patientClient, /SmoothStreamingCaption/);
   assert.match(patientClient, /Live transcript/);
-  assert.match(patientClient, /turns\.slice\(-2\)/);
+  assert.match(patientClient, /turns\.slice\(-2\)\.reverse\(\)/);
+  assert.match(patientClient, /RESPONSE_HANDOFF_DELAY_MS = 240/);
+  assert.match(patientClient, /Intake complete/);
+  assert.match(patientClient, /Your intake details/);
   assert.match(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
   assert.match(tokenRoute, /realtime\/client_secrets/);
@@ -51,6 +54,7 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(tokenRoute, /complete_intake/);
   assert.match(tokenRoute, /server_vad/);
   assert.match(tokenRoute, /silence_duration_ms: 200/);
+  assert.match(tokenRoute, /create_response: false/);
   assert.match(tokenRoute, /delay: "minimal"/);
   assert.match(tokenRoute, /reasoning: \{ effort: "low" \}/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
@@ -70,7 +74,8 @@ test("keeps a small required intake core and enforces it before completion", asy
   for (const field of ["full_name", "date_of_birth", "reason_for_visit", "medications", "allergies"]) {
     assert.match(intake, new RegExp(`"${field}"`));
   }
-  assert.match(tokenRoute, /five core details/);
+  assert.match(tokenRoute, /Start the required core in this order: full name, date of birth, reason for visit, current medications, then allergies/);
+  assert.match(tokenRoute, /first spoken question must be for their full name/);
   assert.match(tokenRoute, /remaining fields only when they are relevant/);
   assert.match(completeRoute, /getMissingRequiredIntakeFields/);
   assert.match(completeRoute, /status: 409/);
