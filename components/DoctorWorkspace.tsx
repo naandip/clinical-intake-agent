@@ -404,15 +404,14 @@ export function DoctorWorkspace() {
 
       {error && <div className="inline-alert doctor-alert page-shell"><AlertCircle size={17} /><span>{error}</span></div>}
 
-      <section className="waiting-room-brief page-shell" aria-label="Tenstorrent waiting-room brief">
+      <section className="waiting-room-brief page-shell" aria-label="Queue brief">
         <div className="waiting-brief-icon"><Sparkles size={19} /></div>
         <div className="waiting-brief-content">
           <div className="waiting-brief-title">
             <div>
-              <span>Tenstorrent queue brief</span>
+              <span>Queue brief</span>
               <h2>Waiting room, at a glance</h2>
             </div>
-            <span className="waiting-brief-model">Qwen3 32B</span>
           </div>
 
           {loadingWaitingBrief && !waitingBrief ? (
@@ -438,7 +437,7 @@ export function DoctorWorkspace() {
           type="button"
           onClick={() => void loadWaitingBrief()}
           disabled={loadingWaitingBrief}
-          aria-label="Refresh the Tenstorrent waiting-room brief"
+          aria-label="Refresh the queue brief"
         >
           <RefreshCw className={loadingWaitingBrief ? "spin" : ""} size={16} />
           <span>Refresh brief</span>

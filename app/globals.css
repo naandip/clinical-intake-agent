@@ -1495,20 +1495,6 @@ input:focus-visible {
   letter-spacing: -0.025em;
 }
 
-.waiting-brief-model {
-  display: inline-flex;
-  margin-top: 1px;
-  padding: 5px 8px;
-  border: 1px solid rgba(24, 119, 110, 0.13);
-  border-radius: 999px;
-  background: rgba(255,255,255,0.62);
-  color: var(--teal-deep);
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 9px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .waiting-brief-summary,
 .waiting-brief-status {
   margin: 9px 0 0;

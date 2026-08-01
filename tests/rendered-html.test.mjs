@@ -49,8 +49,9 @@ test("defines both views and keeps provider credentials server-side", async () =
   assert.match(doctorClient, /OpenAI Realtime/);
   assert.match(doctorClient, /Inworld Realtime/);
   assert.match(doctorClient, /Changes apply to new intake sessions only/);
+  assert.match(doctorClient, /Queue brief/);
   assert.match(doctorClient, /Waiting room, at a glance/);
-  assert.match(doctorClient, /Qwen3 32B/);
+  assert.doesNotMatch(doctorClient, /Tenstorrent queue brief|Qwen3 32B/);
   assert.match(doctorClient, /\/api\/doctor\/waiting-summary/);
   assert.match(patientClient, /\/api\/settings\/voice-provider/);
   assert.match(patientClient, /\/api\/realtime\/token/);
@@ -76,7 +77,7 @@ test("defines both views and keeps provider credentials server-side", async () =
   assert.match(envContents, /\.env\*/);
 });
 
-test("defines structured note-taking and clinician completion tools", async () => {
+test("restores the first-checkpoint OpenAI voice profile and keeps note-taking tools", async () => {
   const [sharedSession, openaiRoute, inworldRoute, patientClient, clinicianClient] = await Promise.all([
     readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
@@ -96,10 +97,12 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(sharedSession, /invite corrections once/);
   assert.match(openaiRoute, /gpt-realtime-2\.1/);
   assert.match(openaiRoute, /gpt-live-transcribe/);
-  assert.match(openaiRoute, /delay: "medium"/);
-  assert.match(openaiRoute, /reasoning: \{ effort: "low" \}/);
-  assert.match(openaiRoute, /voice: "cedar", speed: 0\.98/);
+  assert.match(openaiRoute, /Begin with a warm one-sentence welcome/);
+  assert.match(openaiRoute, /ask what brings the patient in today/);
+  assert.match(openaiRoute, /language: "en"/);
+  assert.match(openaiRoute, /voice: "marin", speed: 1\.02/);
   assert.match(openaiRoute, /noise_reduction: \{ type: "near_field" \}/);
+  assert.doesNotMatch(openaiRoute, /reasoning:|delay:|keywords:|languages:/);
   assert.match(inworldRoute, /google-ai-studio\/gemini-2\.5-flash/);
   assert.match(inworldRoute, /inworld\/inworld-stt-1/);
   assert.match(inworldRoute, /inworld-tts-2/);
@@ -111,10 +114,10 @@ test("defines structured note-taking and clinician completion tools", async () =
     assert.doesNotMatch(sessionRoute, /silence_duration_ms/);
     assert.doesNotMatch(sessionRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   }
-  assert.match(openaiRoute, /create_response: false/);
+  assert.match(openaiRoute, /create_response: true/);
   assert.match(inworldRoute, /create_response: true/);
-  assert.match(patientClient, /OPENAI_RESPONSE_GRACE_MS = 320/);
-  assert.match(patientClient, /clearResponseGrace\(\)/);
+  assert.doesNotMatch(patientClient, /OPENAI_RESPONSE_GRACE_MS|scheduleOpenAIResponse|clearResponseGrace/);
+  assert.match(patientClient, /Begin the voice intake now with your brief welcome and first question/);
   assert.match(patientClient, /autoGainControl: true/);
   assert.match(inworldRoute, /auto_tool_response: false/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);

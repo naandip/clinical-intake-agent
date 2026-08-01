@@ -62,7 +62,6 @@ type RealtimeSessionBootstrap = {
   session?: Record<string, unknown>;
 };
 
-const OPENAI_RESPONSE_GRACE_MS = 320;
 const CAPTION_SETTLE_MS = 180;
 
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
@@ -180,9 +179,7 @@ export function PatientIntake() {
   const patientIdRef = useRef("");
   const endingRef = useRef(false);
   const completedRef = useRef(false);
-  const providerRef = useRef<VoiceProvider>("openai");
   const sessionConfiguredRef = useRef(false);
-  const responseGraceTimerRef = useRef<number | null>(null);
   const captionSettleTimersRef = useRef<Record<Speaker, number | null>>({
     patient: null,
     agent: null,
@@ -199,23 +196,6 @@ export function PatientIntake() {
     const channel = channelRef.current;
     if (channel?.readyState === "open") channel.send(JSON.stringify(event));
   }, []);
-
-  const clearResponseGrace = useCallback(() => {
-    if (responseGraceTimerRef.current !== null) {
-      window.clearTimeout(responseGraceTimerRef.current);
-      responseGraceTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleOpenAIResponse = useCallback(() => {
-    clearResponseGrace();
-    responseGraceTimerRef.current = window.setTimeout(() => {
-      responseGraceTimerRef.current = null;
-      if (!endingRef.current && channelRef.current?.readyState === "open") {
-        sendEvent({ type: "response.create" });
-      }
-    }, OPENAI_RESPONSE_GRACE_MS);
-  }, [clearResponseGrace, sendEvent]);
 
   const attachAnalyser = useCallback(async (
     stream: MediaStream,
@@ -313,7 +293,7 @@ export function PatientIntake() {
         role: "user",
         content: [{
           type: "input_text",
-          text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
+          text: "The patient is ready. Begin the voice intake now with your brief welcome and first question.",
         }],
       },
     });
@@ -418,7 +398,6 @@ export function PatientIntake() {
     }
 
     if (type === "input_audio_buffer.speech_started") {
-      clearResponseGrace();
       captionGenerationRef.current.patient += 1;
       setActiveSpeaker("patient");
       setPhase("listening");
@@ -427,7 +406,6 @@ export function PatientIntake() {
       agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
       setPhase("thinking");
-      if (providerRef.current === "openai") scheduleOpenAIResponse();
     } else if (type === "conversation.item.input_audio_transcription.delta") {
       setActiveSpeaker("patient");
       if (event.delta) patientCaptionRef.current?.append(event.delta);
@@ -476,9 +454,7 @@ export function PatientIntake() {
     }
   }, [
     beginConversation,
-    clearResponseGrace,
     handleToolCall,
-    scheduleOpenAIResponse,
     settleTranscript,
   ]);
 
@@ -492,7 +468,6 @@ export function PatientIntake() {
 
   const closeConnections = useCallback(() => {
     endingRef.current = true;
-    clearResponseGrace();
     for (const speaker of ["patient", "agent"] as const) {
       const timer = captionSettleTimersRef.current[speaker];
       if (timer !== null) window.clearTimeout(timer);
@@ -515,7 +490,7 @@ export function PatientIntake() {
     outputAnalyserRef.current = null;
     silentGainRef.current = null;
     audioContextRef.current = null;
-  }, [clearResponseGrace]);
+  }, []);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
 
@@ -535,7 +510,6 @@ export function PatientIntake() {
     endingRef.current = false;
     completedRef.current = false;
     sessionConfiguredRef.current = false;
-    providerRef.current = "openai";
     processedCallsRef.current.clear();
     savedTranscriptRef.current.clear();
 
@@ -553,7 +527,6 @@ export function PatientIntake() {
 
       const settingsResponse = await fetch("/api/settings/voice-provider", { cache: "no-store" });
       const settings = await responseJson<{ provider: VoiceProvider }>(settingsResponse);
-      providerRef.current = settings.provider;
 
       let sessionResult: RealtimeSessionBootstrap;
       if (settings.provider === "inworld") {
@@ -664,7 +637,6 @@ export function PatientIntake() {
     closeConnections();
     patientIdRef.current = "";
     sessionConfiguredRef.current = false;
-    providerRef.current = "openai";
     setPatient(null);
     setTurns([]);
     setCaptionFinalized({ patient: true, agent: true });

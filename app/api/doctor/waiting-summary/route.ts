@@ -57,7 +57,7 @@ export async function POST() {
     const apiKey = getTenstorrentKey();
     if (!apiKey) {
       return Response.json(
-        { error: "The Tenstorrent waiting-room brief is not configured." },
+        { error: "The queue brief is not configured." },
         { status: 503, headers: NO_STORE_HEADERS },
       );
     }
@@ -106,7 +106,7 @@ export async function POST() {
     } catch (error) {
       console.error("Tenstorrent waiting-room request failed", error);
       return Response.json(
-        { error: "Tenstorrent could not generate the waiting-room brief." },
+        { error: "The queue brief could not be generated." },
         { status: 502, headers: NO_STORE_HEADERS },
       );
     }
@@ -126,7 +126,7 @@ export async function POST() {
         upstreamError(payload),
       );
       return Response.json(
-        { error: "Tenstorrent could not generate the waiting-room brief." },
+        { error: "The queue brief could not be generated." },
         { status: 502, headers: NO_STORE_HEADERS },
       );
     }
@@ -134,7 +134,7 @@ export async function POST() {
     const summary = cleanSummary(payload.choices?.[0]?.message?.content ?? "");
     if (!summary) {
       return Response.json(
-        { error: "Tenstorrent returned an empty waiting-room brief." },
+        { error: "The queue brief service returned an empty response." },
         { status: 502, headers: NO_STORE_HEADERS },
       );
     }
