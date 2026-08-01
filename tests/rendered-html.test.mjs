@@ -59,7 +59,7 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.doesNotMatch(patientClient, /PhoneOff|Suggested routing|Nursai/);
   assert.match(patientClient, /const intakeComplete = patient\?\.status === "ready"/);
   assert.match(patientClient, /Your intake details/);
-  assert.match(doctorClient, /Clinical intake workspace/);
+  assert.doesNotMatch(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
   assert.match(tokenRoute, /realtime\/client_secrets/);
   assert.match(tokenRoute, /gpt-realtime-2\.1/);
@@ -125,4 +125,63 @@ test("keeps a small required intake core and enforces it before completion", asy
   assert.match(tokenRoute, /remaining fields only when they are relevant/);
   assert.match(completeRoute, /getMissingRequiredIntakeFields/);
   assert.match(completeRoute, /status: 409/);
+});
+
+test("supports both voice engines and the compact Tenstorrent clinician brief", async () => {
+  const [
+    patientClient,
+    doctorPage,
+    doctorClient,
+    inworldRoute,
+    settingsRoute,
+    waitingSummaryRoute,
+    sharedSession,
+    provider,
+    settings,
+    schema,
+    migration,
+    styles,
+  ] = await Promise.all([
+    readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/doctor/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/settings/voice-provider/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/voice-provider.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/settings.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0001_dry_ogun.sql", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(doctorPage, /voiceEngineHost/);
+  assert.match(doctorClient, /OpenAI Realtime/);
+  assert.match(doctorClient, /Inworld Realtime/);
+  assert.match(doctorClient, /Changes apply to new intake sessions only/);
+  assert.match(doctorClient, /Queue brief/);
+  assert.match(doctorClient, /Waiting room, at a glance/);
+  assert.match(doctorClient, /\/api\/doctor\/waiting-summary/);
+  assert.match(patientClient, /\/api\/settings\/voice-provider/);
+  assert.match(patientClient, /\/api\/inworld\/session/);
+  assert.match(patientClient, /session\.update/);
+  assert.match(patientClient, /waitForIceGathering/);
+  assert.match(inworldRoute, /auth\/v1\/tokens\/token:generate/);
+  assert.match(inworldRoute, /v1\/realtime\/ice-servers/);
+  assert.match(inworldRoute, /INWORLD_API_KEY/);
+  assert.match(sharedSession, /all six required core details/);
+  assert.match(waitingSummaryRoute, /console\.tenstorrent\.com\/v1\/chat\/completions/);
+  assert.match(waitingSummaryRoute, /Qwen\/Qwen3-32B/);
+  assert.match(waitingSummaryRoute, /TT_KEY/);
+  assert.match(waitingSummaryRoute, /chat_template_kwargs: \{ enable_thinking: false \}/);
+  assert.match(settingsRoute, /setVoiceProviderSetting/);
+  assert.match(provider, /DEFAULT_VOICE_PROVIDER: VoiceProvider = "openai"/);
+  assert.match(settings, /ON CONFLICT\(key\) DO UPDATE/);
+  assert.match(schema, /sqliteTable\("app_settings"/);
+  assert.match(migration, /CREATE TABLE `app_settings`/);
+  assert.match(styles, /height: calc\(100dvh - 194px\)/);
+  assert.match(styles, /grid-template-columns: minmax\(330px, 0\.32fr\) minmax\(0, 1fr\)/);
+  assert.match(styles, /-webkit-line-clamp: 1/);
+  assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY|TT_KEY/);
 });

@@ -1,21 +1,24 @@
 # Ditto
 
-Ditto is a voice-first patient intake prototype. A patient talks naturally with an OpenAI Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
+Ditto is a voice-first patient intake prototype. A patient talks naturally with a realtime voice agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, the full source transcript, a compact queue brief, and admin voice-provider settings.
 
 ## Architecture
 
-- **Voice:** browser WebRTC to `gpt-realtime-2.1`, with semantic turn detection, interruption, streaming audio, and live transcription.
+- **Voice:** browser WebRTC to OpenAI Realtime (`gpt-realtime-2.1`) by default, with Inworld Realtime available as an optional provider.
 - **Note-taking:** Realtime function calls invoke `patch_intake` as information is provided and `complete_intake` after the patient reviews the summary.
-- **Persistence:** Cloudflare D1 stores patient records, structured intake fields, evidence, and transcript entries.
-- **Security boundary:** the long-lived OpenAI key remains in the server environment. The browser receives only a short-lived Realtime client secret.
+- **Persistence:** Cloudflare D1 stores patient records, structured intake fields, evidence, transcript entries, and the active voice-provider setting.
+- **Waiting-room brief:** Tenstorrent's OpenAI-compatible completions API turns the non-reviewed queue into a short clinician brief using `Qwen/Qwen3-32B` with reasoning mode disabled.
+- **Admin control:** the clinical view can switch new voice sessions between OpenAI and Inworld without interrupting an active call.
+- **Security boundary:** long-lived OpenAI, Inworld, and Tenstorrent credentials stay server-side. The browser receives only a short-lived OpenAI client secret or Inworld JWT.
 
 ## Local development
 
-Use Node 22.13 or newer. Add one of these names to an ignored `.env` file:
+Use Node 22.13 or newer. Add the service credentials to an ignored `.env` file:
 
 ```bash
 OPENAI_KEY=...
-# OPENAI_API_KEY is also supported
+INWORLD_API_KEY=... # optional unless Inworld is selected
+TT_KEY=... # Tenstorrent Console key
 ```
 
 Then run:

@@ -142,19 +142,6 @@ input:focus-visible {
   color: white;
 }
 
-.brand-beta {
-  align-self: center;
-  margin-left: -4px;
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--teal-light);
-  color: var(--teal-deep);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
 .header-nav {
   display: flex;
   align-items: center;
@@ -1073,7 +1060,7 @@ input:focus-visible {
 
 .workspace-heading {
   display: flex;
-  min-height: 138px;
+  min-height: 88px;
   align-items: center;
   justify-content: space-between;
   gap: 30px;
@@ -1138,13 +1125,428 @@ input:focus-visible {
   color: var(--teal);
 }
 
+.voice-settings-trigger {
+  display: flex;
+  min-width: 148px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-soft);
+  text-align: left;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.voice-settings-trigger:hover,
+.voice-settings-trigger.active {
+  border-color: rgba(24, 119, 110, 0.32);
+  background: white;
+  color: var(--teal-deep);
+}
+
+.voice-settings-trigger > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.voice-settings-trigger small {
+  color: var(--ink-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.voice-settings-trigger strong {
+  margin-top: 3px;
+  color: currentColor;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.voice-settings-panel {
+  position: fixed;
+  z-index: 40;
+  top: 82px;
+  left: 50%;
+  max-height: calc(100dvh - 94px);
+  margin-bottom: 0;
+  overflow-y: auto;
+  animation: settings-reveal 220ms ease both;
+}
+
+.voice-settings-card {
+  padding: 22px;
+  border: 1px solid rgba(24, 119, 110, 0.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 96% 4%, rgba(63, 166, 149, 0.11), transparent 30%),
+    var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+
+.voice-settings-heading {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: 42px 1fr 38px;
+}
+
+.voice-settings-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--teal-light);
+  color: var(--teal-deep);
+  place-items: center;
+}
+
+.voice-settings-heading span {
+  color: var(--teal-deep);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.voice-settings-heading h2 {
+  margin: 3px 0 3px;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+
+.voice-settings-heading p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.settings-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-faint);
+  place-items: center;
+}
+
+.settings-close:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.voice-provider-options {
+  display: grid;
+  margin-top: 20px;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.voice-provider-option {
+  position: relative;
+  display: grid;
+  min-height: 116px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(250, 250, 247, 0.74);
+  align-items: start;
+  gap: 11px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.voice-provider-option:not(:disabled):hover {
+  border-color: rgba(24, 119, 110, 0.36);
+  transform: translateY(-1px);
+}
+
+.voice-provider-option.selected {
+  border-color: var(--teal);
+  background: rgba(232, 246, 242, 0.55);
+  box-shadow: 0 0 0 2px rgba(24, 119, 110, 0.08);
+}
+
+.voice-provider-option:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.provider-radio {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border: 1.5px solid #aeb9b5;
+  border-radius: 999px;
+  place-items: center;
+}
+
+.voice-provider-option.selected .provider-radio {
+  border-color: var(--teal);
+}
+
+.voice-provider-option.selected .provider-radio span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--teal);
+}
+
+.provider-copy {
+  display: flex;
+  padding-right: 60px;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.provider-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.provider-title strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.provider-title small {
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--ink-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.active-provider-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--teal-light);
+  align-items: center;
+  gap: 4px;
+  color: var(--teal-deep);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.voice-settings-message {
+  display: flex;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.voice-settings-message.is-error {
+  background: #fff0ed;
+  color: #a23e31;
+}
+
+.voice-settings-footer {
+  display: flex;
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line-soft);
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.voice-settings-footer p {
+  display: flex;
+  margin: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-faint);
+  font-size: 11px;
+}
+
+.voice-settings-footer p svg {
+  flex: 0 0 auto;
+  color: var(--teal);
+}
+
+.voice-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-settings-button {
+  display: flex;
+  min-width: 132px;
+  height: 40px;
+  padding-inline: 15px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--teal-deep);
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.save-settings-button:disabled {
+  cursor: default;
+  opacity: 0.46;
+}
+
+@keyframes settings-reveal {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
 .doctor-alert {
   margin-bottom: 14px;
 }
 
+.waiting-room-brief {
+  position: relative;
+  display: grid;
+  min-height: 66px;
+  margin-block: 8px;
+  padding: 9px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(24, 119, 110, 0.19);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 88% -30%, rgba(68, 184, 158, 0.19), transparent 38%),
+    linear-gradient(112deg, rgba(255,255,255,0.94), rgba(240,247,243,0.9));
+  box-shadow: 0 8px 26px rgba(24, 61, 55, 0.07);
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+
+.waiting-room-brief::before {
+  position: absolute;
+  top: 15px;
+  bottom: 15px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(var(--teal), #77c9aa);
+  content: "";
+}
+
+.waiting-brief-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(24, 119, 110, 0.13);
+  border-radius: 11px;
+  background: rgba(224, 244, 237, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82);
+  color: var(--teal-deep);
+  place-items: center;
+}
+
+.waiting-brief-content {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 18px;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
+}
+
+.waiting-brief-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.waiting-brief-title > div > span {
+  color: var(--teal-deep);
+  font-size: 9px;
+  font-weight: 780;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.waiting-brief-title h2 {
+  margin: 1px 0 0;
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+
+.waiting-brief-summary,
+.waiting-brief-status {
+  margin: 0;
+  color: #344b46;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.waiting-brief-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.waiting-brief-summary.is-unavailable {
+  color: var(--ink-faint);
+}
+
+.waiting-brief-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+}
+
+.waiting-brief-meta {
+  display: flex;
+  min-height: 17px;
+  margin-top: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 620;
+}
+
+.waiting-brief-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a34b3f;
+}
+
 .clinical-workspace {
   display: grid;
-  min-height: calc(100vh - 238px);
+  height: calc(100dvh - 194px);
+  min-height: 580px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -1156,13 +1558,15 @@ input:focus-visible {
 .patient-queue {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   background: #fafaf7;
   flex-direction: column;
 }
 
 .queue-header {
-  padding: 19px 18px 13px;
+  padding: 13px 14px 10px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -1170,7 +1574,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 9px;
 }
 
 .queue-title > div {
@@ -1204,7 +1608,7 @@ input:focus-visible {
 
 .search-box {
   display: flex;
-  height: 41px;
+  height: 37px;
   padding-inline: 12px;
   align-items: center;
   gap: 8px;
@@ -1235,7 +1639,7 @@ input:focus-visible {
 
 .queue-filters {
   display: flex;
-  margin-top: 11px;
+  margin-top: 7px;
   overflow-x: auto;
   gap: 5px;
   scrollbar-width: none;
@@ -1246,7 +1650,7 @@ input:focus-visible {
 .queue-filters button {
   display: flex;
   flex: 0 0 auto;
-  padding: 6px 8px;
+  padding: 5px 7px;
   align-items: center;
   gap: 5px;
   border: 0;
@@ -1277,6 +1681,9 @@ input:focus-visible {
 .patient-list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
   flex: 1;
 }
 
@@ -1284,8 +1691,8 @@ input:focus-visible {
   position: relative;
   display: grid;
   width: 100%;
-  min-height: 122px;
-  padding: 15px 14px;
+  min-height: 91px;
+  padding: 11px 12px;
   align-items: start;
   border: 0;
   border-bottom: 1px solid var(--line-soft);
@@ -1377,12 +1784,12 @@ input:focus-visible {
   font-size: 12px;
   line-height: 1.42;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
 }
 
 .patient-row-meta {
   display: flex;
-  margin-top: 9px;
+  margin-top: 6px;
   align-items: center;
   gap: 6px;
   color: var(--ink-faint);
@@ -1460,19 +1867,24 @@ input:focus-visible {
 
 .patient-chart {
   position: relative;
+  display: grid;
+  height: 100%;
   min-width: 0;
-  min-height: 720px;
+  min-height: 0;
+  overflow: hidden;
   background: var(--paper);
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .chart-loading,
 .chart-empty {
   display: flex;
-  min-height: 650px;
+  min-height: 0;
   align-items: center;
   justify-content: center;
   color: var(--ink-faint);
   flex-direction: column;
+  grid-row: 1 / -1;
 }
 
 .chart-loading p,
@@ -1489,8 +1901,8 @@ input:focus-visible {
 
 .chart-header {
   display: flex;
-  min-height: 105px;
-  padding: 22px 28px;
+  min-height: 84px;
+  padding: 15px 22px;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
@@ -1574,8 +1986,8 @@ input:focus-visible {
 
 .chart-tabs {
   display: flex;
-  height: 51px;
-  padding-inline: 28px;
+  height: 45px;
+  padding-inline: 22px;
   align-items: end;
   gap: 22px;
   border-bottom: 1px solid var(--line-soft);
@@ -1628,7 +2040,25 @@ input:focus-visible {
 
 .chart-content {
   position: relative;
-  padding: 24px 28px 34px;
+  min-height: 0;
+  padding: 18px 22px 26px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
+}
+
+.patient-list::-webkit-scrollbar,
+.chart-content::-webkit-scrollbar {
+  width: 9px;
+}
+
+.patient-list::-webkit-scrollbar-thumb,
+.chart-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(82, 104, 108, 0.32);
+  background-clip: padding-box;
 }
 
 .chart-refreshing {
@@ -1645,8 +2075,9 @@ input:focus-visible {
 
 .overview-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.76fr);
-  gap: 14px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.8fr) minmax(250px, 0.72fr);
+  gap: 10px;
 }
 
 .summary-card,
@@ -1658,7 +2089,7 @@ input:focus-visible {
 }
 
 .summary-card {
-  padding: 22px;
+  padding: 16px;
   background: #fafbf7;
 }
 
@@ -1674,22 +2105,22 @@ input:focus-visible {
 }
 
 .summary-card h3 {
-  margin: 13px 0 10px;
-  font-size: 18px;
+  margin: 8px 0 6px;
+  font-size: 17px;
   letter-spacing: -0.025em;
 }
 
 .summary-card > p {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.68;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .summary-footer {
   display: flex;
-  margin-top: 18px;
-  padding-top: 13px;
+  margin-top: 10px;
+  padding-top: 9px;
   align-items: center;
   gap: 17px;
   border-top: 1px solid var(--line-soft);
@@ -1707,7 +2138,8 @@ input:focus-visible {
 
 .routing-card {
   display: grid;
-  padding: 19px;
+  padding: 14px;
+  align-self: start;
   align-items: start;
   background: var(--mint-light);
   grid-template-columns: auto 1fr auto;
@@ -1719,8 +2151,8 @@ input:focus-visible {
 
 .routing-icon {
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border-radius: 12px;
   background: rgba(255,255,255,0.7);
@@ -1739,8 +2171,8 @@ input:focus-visible {
 }
 
 .routing-card h3 {
-  margin: 3px 0 8px;
-  font-size: 17px;
+  margin: 2px 0 5px;
+  font-size: 16px;
   letter-spacing: -0.025em;
 }
 
@@ -1755,7 +2187,7 @@ input:focus-visible {
 
 .at-a-glance,
 .source-preview {
-  padding: 20px;
+  padding: 14px;
   grid-column: 1 / -1;
 }
 
@@ -1764,7 +2196,7 @@ input:focus-visible {
   align-items: end;
   justify-content: space-between;
   gap: 15px;
-  margin-bottom: 15px;
+  margin-bottom: 9px;
 }
 
 .section-heading-row h3 {
@@ -1781,14 +2213,14 @@ input:focus-visible {
 
 .glance-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .glance-item {
   display: flex;
-  min-height: 75px;
-  padding: 12px;
+  min-height: 66px;
+  padding: 9px;
   align-items: flex-start;
   gap: 10px;
   border: 1px solid var(--line-soft);
@@ -1800,8 +2232,8 @@ input:focus-visible {
 
 .glance-icon {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 8px;
@@ -2108,7 +2540,7 @@ input:focus-visible {
 
 .prototype-note {
   display: flex;
-  padding-top: 15px;
+  padding-top: 8px;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -2174,6 +2606,8 @@ input:focus-visible {
   }
 
   .clinical-workspace {
+    height: auto;
+    min-height: 0;
     overflow: visible;
     border: 0;
     background: transparent;
@@ -2195,6 +2629,17 @@ input:focus-visible {
   }
 
   .patient-chart {
+    display: block;
+    height: auto;
+    min-height: 650px;
+  }
+
+  .chart-content {
+    overflow-y: visible;
+  }
+
+  .chart-loading,
+  .chart-empty {
     min-height: 650px;
   }
 }
@@ -2211,6 +2656,11 @@ input:focus-visible {
   .app-header {
     position: sticky;
     top: 0;
+  }
+
+  .voice-settings-panel {
+    top: 74px;
+    max-height: calc(100dvh - 86px);
   }
 
   .brand {
@@ -2315,19 +2765,76 @@ input:focus-visible {
   }
 
   .workspace-heading {
-    min-height: 160px;
-    padding-block: 26px;
+    min-height: 88px;
+    padding-block: 18px;
     align-items: flex-start;
     flex-direction: column;
   }
 
   .workspace-summary {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .workspace-summary > div {
     min-width: 0;
     flex: 1;
+  }
+
+  .voice-settings-trigger {
+    min-width: 160px;
+    flex: 1;
+  }
+
+  .voice-provider-options {
+    grid-template-columns: 1fr;
+  }
+
+  .voice-settings-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .waiting-room-brief {
+    padding: 16px;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .waiting-brief-content {
+    display: block;
+  }
+
+  .waiting-brief-summary {
+    margin-top: 4px;
+    -webkit-line-clamp: 2;
+  }
+
+  .waiting-brief-meta {
+    margin-top: 4px;
+  }
+
+  .waiting-brief-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .waiting-brief-title {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .waiting-brief-title h2 {
+    font-size: 17px;
+  }
+
+  .save-settings-button {
+    width: 100%;
+  }
+
+  .voice-settings-actions {
+    width: 100%;
   }
 
   .chart-header {
@@ -2986,7 +3493,7 @@ input:focus-visible {
   position: relative;
   z-index: 2;
   width: min(760px, 94%);
-  min-height: 184px;
+  height: clamp(216px, 25vh, 258px);
   margin: 8px auto 18px;
   padding: 14px 15px 15px;
   border: 1px solid rgba(255,255,255,0.085);
@@ -3021,8 +3528,15 @@ input:focus-visible {
 
 .live-transcript-feed {
   display: flex;
-  min-height: 126px;
+  height: calc(100% - 33px);
+  min-height: 0;
   padding-top: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255,255,255,0.12) transparent;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
   justify-content: flex-start;
   flex-direction: column;
   gap: 7px;
@@ -3065,6 +3579,7 @@ input:focus-visible {
   font-size: 13px;
   letter-spacing: -0.01em;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .live-transcript-turn.is-latest {
@@ -3077,8 +3592,13 @@ input:focus-visible {
 }
 
 .live-transcript-turn.is-current {
+  height: 96px;
+  min-height: 96px;
+  overflow: hidden;
   border-color: rgba(255,255,255,0.075);
   background: rgba(255,255,255,0.045);
+  contain: layout paint;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .live-transcript-turn.is-current.turn-patient {
@@ -3086,7 +3606,6 @@ input:focus-visible {
 }
 
 .live-transcript-turn.is-current.turn-agent {
-  min-height: 64px;
   border-color: rgba(239,130,107,0.13);
 }
 
@@ -3094,12 +3613,17 @@ input:focus-visible {
   animation: agent-turn-enter 360ms cubic-bezier(.2,.82,.25,1) both;
 }
 
-.live-transcript-feed.agent-entering > .turn-patient {
-  animation: patient-turn-move-down 390ms cubic-bezier(.2,.82,.25,1) both;
-}
-
 .live-transcript-turn.is-current p {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   margin-top: 0;
+  padding-right: 4px;
+  align-self: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   color: rgba(255,255,255,0.91);
   font-size: clamp(16px, 1.35vw, 19px);
   font-weight: 430;
@@ -3147,11 +3671,6 @@ input:focus-visible {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
-}
-
-@keyframes patient-turn-move-down {
-  from { transform: translateY(-71px); }
-  to { transform: translateY(0); }
 }
 
 .voice-control-dock {
@@ -4017,7 +4536,7 @@ input:focus-visible {
 
   .live-transcript-panel {
     width: 100%;
-    min-height: 174px;
+    height: 226px;
     padding: 12px;
     border-radius: 15px;
   }
@@ -4033,6 +4552,11 @@ input:focus-visible {
 
   .live-transcript-turn.is-current p {
     font-size: 17px;
+  }
+
+  .live-transcript-turn.is-current {
+    height: 92px;
+    min-height: 92px;
   }
 
   .dock-live-status {

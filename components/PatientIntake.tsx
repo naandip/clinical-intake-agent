@@ -33,6 +33,7 @@ import {
   type IntakeFieldKey,
   type Patient,
 } from "@/lib/intake";
+import type { VoiceProvider } from "@/lib/voice-provider";
 import { VoiceAura, type AuraPhase } from "@/components/VoiceAura";
 import {
   SmoothStreamingCaption,
@@ -63,6 +64,14 @@ type RealtimeEvent = {
   error?: { message?: string };
   item?: Record<string, unknown>;
   response?: { output?: Array<Record<string, unknown>> };
+};
+
+type RealtimeSessionBootstrap = {
+  provider: VoiceProvider;
+  token: string;
+  callsUrl: string;
+  iceServers: RTCIceServer[];
+  session?: Record<string, unknown>;
 };
 
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
@@ -195,6 +204,26 @@ async function responseJson<T>(response: Response): Promise<T> {
   return body;
 }
 
+async function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 2_000) {
+  if (peer.iceGatheringState === "complete") return;
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      peer.removeEventListener("icegatheringstatechange", handleStateChange);
+      resolve();
+    };
+    const handleStateChange = () => {
+      if (peer.iceGatheringState === "complete") finish();
+    };
+    const timeout = window.setTimeout(finish, timeoutMs);
+    peer.addEventListener("icegatheringstatechange", handleStateChange);
+  });
+}
+
 function withOptimisticChanges(patient: Patient, changes: IntakeChange[]): Patient {
   const fieldMap = new Map(patient.fields.map((field) => [field.fieldKey, field]));
   let displayName = patient.displayName;
@@ -300,6 +329,7 @@ export function PatientIntake() {
   const transcriptEntryIdsRef = useRef(new Map<string, string>());
   const transcriptSavePromisesRef = useRef(new Map<string, Promise<void>>());
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
+  const startConversationRef = useRef<() => void>(() => undefined);
   const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const fieldInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -488,6 +518,8 @@ export function PatientIntake() {
       (item) => item.type === "function_call",
     );
 
+    if (type === "session.updated") startConversationRef.current();
+
     if (type === "response.done" && Array.isArray(responseOutput)) {
       for (const item of responseOutput) {
         if (item.type === "function_call") {
@@ -662,6 +694,7 @@ export function PatientIntake() {
       window.clearTimeout(agentTranscriptFallbackTimerRef.current);
       agentTranscriptFallbackTimerRef.current = null;
     }
+    startConversationRef.current = () => undefined;
   }, []);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
@@ -728,15 +761,46 @@ export function PatientIntake() {
       setPatient(sessionPatient);
       patientIdRef.current = sessionPatient.id;
 
-      const tokenResponse = await fetch("/api/realtime/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patientId: sessionPatient.id, mode }),
-      });
-      const tokenResult = await responseJson<{ value: string }>(tokenResponse);
-      if (!tokenResult.value) throw new Error("The voice session credential was missing.");
+      let sessionResult: RealtimeSessionBootstrap;
+      let selectedProvider: VoiceProvider = "openai";
+      if (mode === "voice") {
+        const settingsResponse = await fetch("/api/settings/voice-provider", {
+          cache: "no-store",
+        });
+        const settings = await responseJson<{ provider: VoiceProvider }>(settingsResponse);
+        selectedProvider = settings.provider;
+      }
 
-      const peer = new RTCPeerConnection();
+      if (selectedProvider === "inworld") {
+        const tokenResponse = await fetch("/api/inworld/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patientId: sessionPatient.id }),
+        });
+        const inworldSession = await responseJson<Omit<RealtimeSessionBootstrap, "provider">>(
+          tokenResponse,
+        );
+        if (!inworldSession.token || !inworldSession.callsUrl || !inworldSession.session) {
+          throw new Error("The Inworld voice session configuration was incomplete.");
+        }
+        sessionResult = { provider: "inworld", ...inworldSession };
+      } else {
+        const tokenResponse = await fetch("/api/realtime/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patientId: sessionPatient.id, mode }),
+        });
+        const tokenResult = await responseJson<{ value: string }>(tokenResponse);
+        if (!tokenResult.value) throw new Error("The voice session credential was missing.");
+        sessionResult = {
+          provider: "openai",
+          token: tokenResult.value,
+          callsUrl: "https://api.openai.com/v1/realtime/calls",
+          iceServers: [],
+        };
+      }
+
+      const peer = new RTCPeerConnection({ iceServers: sessionResult.iceServers || [] });
       peerRef.current = peer;
       if (stream) {
         stream.getTracks().forEach((track) => peer.addTrack(track, stream));
@@ -762,7 +826,10 @@ export function PatientIntake() {
       channel.onmessage = (message) => {
         eventHandlerRef.current(parseJson<RealtimeEvent>(String(message.data), {}));
       };
-      channel.onopen = () => {
+      let conversationStarted = false;
+      const beginConversation = () => {
+        if (conversationStarted) return;
+        conversationStarted = true;
         setPhase("thinking");
         const capturedContext = resumePatient?.fields
           .filter((field) => field.value.trim())
@@ -800,22 +867,46 @@ export function PatientIntake() {
         queuedFormMessagesRef.current = [];
         sendEvent({ type: "response.create" });
       };
+      startConversationRef.current = beginConversation;
+      channel.onopen = () => {
+        if (sessionResult.provider === "inworld" && sessionResult.session) {
+          setPhase("thinking");
+          sendEvent({
+            type: "session.update",
+            session: sessionResult.session,
+          });
+        } else {
+          beginConversation();
+        }
+      };
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      const sdpResponse = await fetch("https://api.openai.com/v1/realtime/calls", {
+      if (sessionResult.provider === "inworld") await waitForIceGathering(peer);
+      const localSdp = sessionResult.provider === "inworld"
+        ? peer.localDescription?.sdp || offer.sdp
+        : offer.sdp;
+      if (!localSdp) throw new Error("The browser could not create a WebRTC offer.");
+
+      const sdpResponse = await fetch(sessionResult.callsUrl, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${tokenResult.value}`,
+          Authorization: `Bearer ${sessionResult.token}`,
           "Content-Type": "application/sdp",
         },
-        body: offer.sdp,
+        body: localSdp,
       });
       if (!sdpResponse.ok) {
         const message = await sdpResponse.text();
-        throw new Error(message || "OpenAI could not establish the voice call.");
+        const providerName = sessionResult.provider === "openai" ? "OpenAI" : "Inworld";
+        throw new Error(message || `${providerName} could not establish the voice call.`);
       }
-      await peer.setRemoteDescription({ type: "answer", sdp: await sdpResponse.text() });
+      const contentType = sdpResponse.headers.get("content-type") || "";
+      const answerSdp = contentType.includes("application/json")
+        ? ((await sdpResponse.json()) as { sdp?: string }).sdp
+        : await sdpResponse.text();
+      if (!answerSdp) throw new Error("The voice provider returned an empty WebRTC answer.");
+      await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
     } catch (startError) {
       closeConnections();
       setError(
