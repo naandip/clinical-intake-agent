@@ -47,8 +47,8 @@ test("defines structured note-taking and clinician completion tools", async () =
 
   assert.match(tokenRoute, /patch_intake/);
   assert.match(tokenRoute, /complete_intake/);
-  assert.match(tokenRoute, /semantic_vad/);
-  assert.match(tokenRoute, /eagerness: "high"/);
+  assert.match(tokenRoute, /server_vad/);
+  assert.match(tokenRoute, /silence_duration_ms: 200/);
   assert.match(tokenRoute, /delay: "minimal"/);
   assert.match(tokenRoute, /reasoning: \{ effort: "low" \}/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);

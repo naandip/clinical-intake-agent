@@ -159,8 +159,10 @@ export async function POST(request: Request) {
                 prompt: "Medical intake conversation. Preserve medication names, symptoms, dates, and patient corrections accurately.",
               },
               turn_detection: {
-                type: "semantic_vad",
-                eagerness: "high",
+                type: "server_vad",
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 200,
                 create_response: true,
                 interrupt_response: true,
               },
