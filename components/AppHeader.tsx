@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Activity, ArrowLeft, Stethoscope } from "lucide-react";
 
-export function AppHeader({ minimal = false, voiceEngineHost = false }: { minimal?: boolean; voiceEngineHost?: boolean }) {
+export function AppHeader({ minimal = false }: { minimal?: boolean }) {
   return (
     <header className="app-header">
       <div className="page-shell header-inner">
@@ -13,7 +13,6 @@ export function AppHeader({ minimal = false, voiceEngineHost = false }: { minima
           <nav className="header-nav" aria-label="Application views">
             <Link href="/" className="header-link"><ArrowLeft size={15} /> Switch view</Link>
             <Link href="/doctor" className="header-link"><Stethoscope size={15} /> Clinical queue</Link>
-            {voiceEngineHost && <div id="doctor-voice-engine-control" />}
           </nav>
         )}
       </div>

@@ -28,7 +28,6 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   INTAKE_FIELD_DEFINITIONS,
   type IntakeField,
@@ -113,9 +112,6 @@ export function DoctorWorkspace() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const [settingsSaved, setSettingsSaved] = useState(false);
-  const [voiceControlHost] = useState<HTMLElement | null>(() => (
-    typeof document === "undefined" ? null : document.getElementById("doctor-voice-engine-control")
-  ));
   const [waitingBrief, setWaitingBrief] = useState<WaitingRoomBrief | null>(null);
   const [loadingWaitingBrief, setLoadingWaitingBrief] = useState(true);
   const [waitingBriefError, setWaitingBriefError] = useState("");
@@ -291,26 +287,23 @@ export function DoctorWorkspace() {
 
   return (
     <section className="doctor-shell">
-      {voiceControlHost && createPortal(
-        <button
-          className={`voice-settings-trigger ${settingsOpen ? "active" : ""}`}
-          type="button"
-          onClick={() => setSettingsOpen((current) => !current)}
-          aria-expanded={settingsOpen}
-        >
-          <Settings2 size={17} />
-          <span>
-            <small>Voice engine</small>
-            <strong>{loadingSettings ? "Loading…" : voiceProvider === "openai" ? "OpenAI" : "Inworld"}</strong>
-          </span>
-        </button>,
-        voiceControlHost,
-      )}
       <header className="workspace-heading page-shell">
         <div>
           <span className="eyebrow"><Activity size={14} /> Clinical intake workspace</span>
         </div>
         <div className="workspace-summary">
+          <button
+            className={`voice-settings-trigger ${settingsOpen ? "active" : ""}`}
+            type="button"
+            onClick={() => setSettingsOpen((current) => !current)}
+            aria-expanded={settingsOpen}
+          >
+            <Settings2 size={17} />
+            <span>
+              <small>Voice engine</small>
+              <strong>{loadingSettings ? "Loading…" : voiceProvider === "openai" ? "OpenAI" : "Inworld"}</strong>
+            </span>
+          </button>
           <button className="icon-button" type="button" onClick={refreshAll} aria-label="Refresh patient data">
             <RefreshCw size={18} />
           </button>
@@ -435,16 +428,6 @@ export function DoctorWorkspace() {
             {waitingBriefError && <span className="waiting-brief-error"><AlertCircle size={13} /> {waitingBriefError}</span>}
           </div>
         </div>
-        <button
-          className="waiting-brief-refresh"
-          type="button"
-          onClick={() => void loadWaitingBrief()}
-          disabled={loadingWaitingBrief}
-          aria-label="Refresh the queue brief"
-        >
-          <RefreshCw className={loadingWaitingBrief ? "spin" : ""} size={16} />
-          <span>Refresh brief</span>
-        </button>
       </section>
 
       <div className="clinical-workspace page-shell">
