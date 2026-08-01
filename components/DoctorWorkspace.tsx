@@ -290,8 +290,6 @@ export function DoctorWorkspace() {
       <header className="workspace-heading page-shell">
         <div>
           <span className="eyebrow"><Activity size={14} /> Clinical intake workspace</span>
-          <h1>Good morning, Dr. Rivera</h1>
-          <p>Prioritized patient context, with every detail one click away.</p>
         </div>
         <div className="workspace-summary">
           <div><span>{counts.ready}</span><small>Ready to review</small></div>
