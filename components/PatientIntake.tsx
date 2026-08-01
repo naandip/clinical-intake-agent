@@ -39,8 +39,6 @@ type SessionTurn = {
   text: string;
 };
 
-const RESPONSE_HANDOFF_DELAY_MS = 240;
-
 type RealtimeEvent = {
   type?: string;
   delta?: string;
@@ -155,26 +153,11 @@ export function PatientIntake() {
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
   const patientCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
   const agentCaptionRef = useRef<SmoothStreamingCaptionHandle | null>(null);
-  const responseDelayRef = useRef<number | null>(null);
 
   const sendEvent = useCallback((event: Record<string, unknown>) => {
     const channel = channelRef.current;
     if (channel?.readyState === "open") channel.send(JSON.stringify(event));
   }, []);
-
-  const clearPendingResponse = useCallback(() => {
-    if (responseDelayRef.current === null) return;
-    window.clearTimeout(responseDelayRef.current);
-    responseDelayRef.current = null;
-  }, []);
-
-  const scheduleResponse = useCallback(() => {
-    clearPendingResponse();
-    responseDelayRef.current = window.setTimeout(() => {
-      responseDelayRef.current = null;
-      sendEvent({ type: "response.create" });
-    }, RESPONSE_HANDOFF_DELAY_MS);
-  }, [clearPendingResponse, sendEvent]);
 
   const attachAnalyser = useCallback(async (
     stream: MediaStream,
@@ -342,7 +325,6 @@ export function PatientIntake() {
     }
 
     if (type === "input_audio_buffer.speech_started") {
-      clearPendingResponse();
       setActiveSpeaker("patient");
       setPhase("listening");
       setCaptionFinalized({ patient: false, agent: true });
@@ -350,7 +332,6 @@ export function PatientIntake() {
       agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
       setPhase("thinking");
-      scheduleResponse();
     } else if (type === "conversation.item.input_audio_transcription.delta") {
       setActiveSpeaker("patient");
       if (event.delta) patientCaptionRef.current?.append(event.delta);
@@ -401,10 +382,8 @@ export function PatientIntake() {
       setError(event.error?.message || "The voice session reported an error.");
     }
   }, [
-    clearPendingResponse,
     handleToolCall,
     recordTranscript,
-    scheduleResponse,
   ]);
 
   useEffect(() => {
@@ -413,7 +392,6 @@ export function PatientIntake() {
 
   const closeConnections = useCallback(() => {
     endingRef.current = true;
-    clearPendingResponse();
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -431,7 +409,7 @@ export function PatientIntake() {
     outputAnalyserRef.current = null;
     silentGainRef.current = null;
     audioContextRef.current = null;
-  }, [clearPendingResponse]);
+  }, []);
 
   useEffect(() => () => closeConnections(), [closeConnections]);
 

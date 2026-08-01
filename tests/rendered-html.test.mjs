@@ -29,7 +29,6 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.match(patientClient, /SmoothStreamingCaption/);
   assert.match(patientClient, /Live transcript/);
   assert.match(patientClient, /turns\.slice\(-2\)\.reverse\(\)/);
-  assert.match(patientClient, /RESPONSE_HANDOFF_DELAY_MS = 240/);
   assert.match(patientClient, /Intake complete/);
   assert.match(patientClient, /Your intake details/);
   assert.match(doctorClient, /Clinical intake workspace/);
@@ -52,11 +51,14 @@ test("defines structured note-taking and clinician completion tools", async () =
 
   assert.match(tokenRoute, /patch_intake/);
   assert.match(tokenRoute, /complete_intake/);
-  assert.match(tokenRoute, /server_vad/);
-  assert.match(tokenRoute, /silence_duration_ms: 200/);
-  assert.match(tokenRoute, /create_response: false/);
-  assert.match(tokenRoute, /delay: "minimal"/);
-  assert.match(tokenRoute, /reasoning: \{ effort: "low" \}/);
+  assert.match(tokenRoute, /semantic_vad/);
+  assert.match(tokenRoute, /eagerness: "low"/);
+  assert.match(tokenRoute, /create_response: true/);
+  assert.match(tokenRoute, /max_output_tokens: 900/);
+  assert.match(tokenRoute, /output: \{ voice: "marin", speed: 1\.02 \}/);
+  assert.doesNotMatch(tokenRoute, /silence_duration_ms/);
+  assert.doesNotMatch(tokenRoute, /delay: "minimal"/);
+  assert.doesNotMatch(tokenRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
   assert.match(clinicianClient, /Full history/);
