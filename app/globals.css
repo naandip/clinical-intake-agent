@@ -1430,9 +1430,9 @@ input:focus-visible {
 .waiting-room-brief {
   position: relative;
   display: grid;
-  min-height: 92px;
-  margin-block: 10px;
-  padding: 13px 16px;
+  min-height: 66px;
+  margin-block: 8px;
+  padding: 9px 16px;
   overflow: hidden;
   border: 1px solid rgba(24, 119, 110, 0.19);
   border-radius: 18px;
@@ -1440,9 +1440,9 @@ input:focus-visible {
     radial-gradient(circle at 88% -30%, rgba(68, 184, 158, 0.19), transparent 38%),
     linear-gradient(112deg, rgba(255,255,255,0.94), rgba(240,247,243,0.9));
   box-shadow: 0 8px 26px rgba(24, 61, 55, 0.07);
-  align-items: start;
-  gap: 14px;
-  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 36px minmax(0, 1fr);
 }
 
 .waiting-room-brief::before {
@@ -1458,8 +1458,8 @@ input:focus-visible {
 
 .waiting-brief-icon {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border: 1px solid rgba(24, 119, 110, 0.13);
   border-radius: 11px;
   background: rgba(224, 244, 237, 0.78);
@@ -1469,7 +1469,11 @@ input:focus-visible {
 }
 
 .waiting-brief-content {
+  display: grid;
   min-width: 0;
+  align-items: center;
+  gap: 18px;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
 }
 
 .waiting-brief-title {
@@ -1490,13 +1494,13 @@ input:focus-visible {
 .waiting-brief-title h2 {
   margin: 1px 0 0;
   color: var(--ink);
-  font-size: 17px;
+  font-size: 15px;
   letter-spacing: -0.025em;
 }
 
 .waiting-brief-summary,
 .waiting-brief-status {
-  margin: 4px 0 0;
+  margin: 0;
   color: #344b46;
   font-size: 13px;
   line-height: 1.4;
@@ -1523,7 +1527,7 @@ input:focus-visible {
 .waiting-brief-meta {
   display: flex;
   min-height: 17px;
-  margin-top: 4px;
+  margin-top: 0;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -2071,8 +2075,9 @@ input:focus-visible {
 
 .overview-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.76fr);
-  gap: 14px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.8fr) minmax(250px, 0.72fr);
+  gap: 10px;
 }
 
 .summary-card,
@@ -2084,7 +2089,7 @@ input:focus-visible {
 }
 
 .summary-card {
-  padding: 22px;
+  padding: 16px;
   background: #fafbf7;
 }
 
@@ -2100,22 +2105,22 @@ input:focus-visible {
 }
 
 .summary-card h3 {
-  margin: 13px 0 10px;
-  font-size: 18px;
+  margin: 8px 0 6px;
+  font-size: 17px;
   letter-spacing: -0.025em;
 }
 
 .summary-card > p {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.68;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .summary-footer {
   display: flex;
-  margin-top: 18px;
-  padding-top: 13px;
+  margin-top: 10px;
+  padding-top: 9px;
   align-items: center;
   gap: 17px;
   border-top: 1px solid var(--line-soft);
@@ -2133,7 +2138,8 @@ input:focus-visible {
 
 .routing-card {
   display: grid;
-  padding: 19px;
+  padding: 14px;
+  align-self: start;
   align-items: start;
   background: var(--mint-light);
   grid-template-columns: auto 1fr auto;
@@ -2145,8 +2151,8 @@ input:focus-visible {
 
 .routing-icon {
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border-radius: 12px;
   background: rgba(255,255,255,0.7);
@@ -2165,8 +2171,8 @@ input:focus-visible {
 }
 
 .routing-card h3 {
-  margin: 3px 0 8px;
-  font-size: 17px;
+  margin: 2px 0 5px;
+  font-size: 16px;
   letter-spacing: -0.025em;
 }
 
@@ -2181,7 +2187,7 @@ input:focus-visible {
 
 .at-a-glance,
 .source-preview {
-  padding: 20px;
+  padding: 14px;
   grid-column: 1 / -1;
 }
 
@@ -2190,7 +2196,7 @@ input:focus-visible {
   align-items: end;
   justify-content: space-between;
   gap: 15px;
-  margin-bottom: 15px;
+  margin-bottom: 9px;
 }
 
 .section-heading-row h3 {
@@ -2207,14 +2213,14 @@ input:focus-visible {
 
 .glance-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .glance-item {
   display: flex;
-  min-height: 75px;
-  padding: 12px;
+  min-height: 66px;
+  padding: 9px;
   align-items: flex-start;
   gap: 10px;
   border: 1px solid var(--line-soft);
@@ -2226,8 +2232,8 @@ input:focus-visible {
 
 .glance-icon {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 8px;
@@ -2795,8 +2801,17 @@ input:focus-visible {
     gap: 12px;
   }
 
+  .waiting-brief-content {
+    display: block;
+  }
+
   .waiting-brief-summary {
+    margin-top: 4px;
     -webkit-line-clamp: 2;
+  }
+
+  .waiting-brief-meta {
+    margin-top: 4px;
   }
 
   .waiting-brief-icon {
@@ -2808,6 +2823,10 @@ input:focus-visible {
     align-items: flex-start;
     flex-direction: column;
     gap: 7px;
+  }
+
+  .waiting-brief-title h2 {
+    font-size: 17px;
   }
 
   .save-settings-button {
