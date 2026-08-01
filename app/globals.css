@@ -1073,7 +1073,7 @@ input:focus-visible {
 
 .workspace-heading {
   display: flex;
-  min-height: 138px;
+  min-height: 88px;
   align-items: center;
   justify-content: space-between;
   gap: 30px;
@@ -2735,8 +2735,8 @@ input:focus-visible {
   }
 
   .workspace-heading {
-    min-height: 160px;
-    padding-block: 26px;
+    min-height: 88px;
+    padding-block: 18px;
     align-items: flex-start;
     flex-direction: column;
   }

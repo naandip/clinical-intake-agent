@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function DoctorPage() {
   return (
     <main className="doctor-page">
-      <AppHeader />
+      <AppHeader voiceEngineHost />
       <DoctorWorkspace />
     </main>
   );
