@@ -3,7 +3,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { DoctorWorkspace } from "@/components/DoctorWorkspace";
 
 export const metadata: Metadata = {
-  title: "Clinical queue · Nursai",
+  title: "Clinical queue · Ditto",
   description: "Review structured patient intakes, summaries, and source transcripts.",
 };
 

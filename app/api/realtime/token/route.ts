@@ -4,7 +4,7 @@ import { INTAKE_FIELD_KEYS } from "@/lib/intake";
 const REALTIME_MODEL = "gpt-realtime-2.1";
 
 function intakeInstructions(patientId: string) {
-  return `You are Nursai, a calm, concise voice intake assistant helping a patient prepare information for a clinician.
+  return `You are Ditto, a calm, concise voice intake assistant helping a patient prepare information for a clinician.
 
 Your goal is to conduct a natural two-way conversation while maintaining a structured intake for patient record ${patientId}.
 

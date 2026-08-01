@@ -24,13 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(`${protocol}://${host}`),
     title: {
-      default: "Nursai · The intake that listens",
+      default: "Ditto · The intake that listens",
       template: "%s",
     },
     description:
       "A voice-first patient intake that turns natural conversation into clinician-ready context.",
     openGraph: {
-      title: "Nursai · The intake that listens",
+      title: "Ditto · The intake that listens",
       description: "Natural patient conversation, structured clinician context.",
       images: [{ url: "/og-v2.png", width: 1200, height: 630 }],
     },

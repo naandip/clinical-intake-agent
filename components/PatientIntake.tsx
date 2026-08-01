@@ -68,7 +68,7 @@ const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
   connecting: { label: "Joining your intake", detail: "Setting up a private voice session" },
   listening: { label: "Listening", detail: "Take your time—I won’t rush you" },
   thinking: { label: "Taking that in", detail: "I’ll respond when you’re finished" },
-  speaking: { label: "Nursai is speaking", detail: "You can interrupt at any time" },
+  speaking: { label: "Ditto is speaking", detail: "You can interrupt at any time" },
   ended: { label: "Conversation paused", detail: "Everything captured so far is saved" },
   complete: { label: "Intake ready", detail: "Your care team can review it now" },
   error: { label: "Connection interrupted", detail: "Your captured notes are still safe" },
@@ -703,7 +703,7 @@ export function PatientIntake() {
 
         <div className="lobby-demo" aria-label="Voice session preview">
           <div className="lobby-demo-topbar">
-            <span><span className="live-dot" /> Nursai intake</span>
+            <span><span className="live-dot" /> Ditto intake</span>
             <small>Preview</small>
           </div>
           <div className="lobby-aura-wrap">
@@ -715,7 +715,7 @@ export function PatientIntake() {
             <div className="lobby-agent-state"><strong>Listening</strong><span>Take your time</span></div>
           </div>
           <div className="lobby-caption-preview">
-            <span>Nursai</span>
+            <span>Ditto</span>
             <p>Before we begin, what’s your full name?</p>
           </div>
           <div className="lobby-control-preview">
@@ -728,7 +728,7 @@ export function PatientIntake() {
         <div className="lobby-steps">
           <div><span>01</span><strong>Speak naturally</strong><p>Pause, add context, or correct anything.</p></div>
           <div><span>02</span><strong>See what’s captured</strong><p>Notes appear without interrupting your flow.</p></div>
-          <div><span>03</span><strong>Review together</strong><p>Nursai confirms the important details before finishing.</p></div>
+          <div><span>03</span><strong>Review together</strong><p>Ditto confirms the important details before finishing.</p></div>
         </div>
         <p className="medical-note">
           <AlertTriangle size={14} /> If you may be having a medical emergency, call local emergency services now.

@@ -142,19 +142,6 @@ input:focus-visible {
   color: white;
 }
 
-.brand-beta {
-  align-self: center;
-  margin-left: -4px;
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--teal-light);
-  color: var(--teal-deep);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
 .header-nav {
   display: flex;
   align-items: center;

@@ -12,7 +12,7 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 
 export const metadata: Metadata = {
-  title: "Choose your view · Nursai",
+  title: "Choose your view · Ditto",
   description: "A voice-first patient intake and clinician review workspace.",
 };
 
@@ -25,12 +25,12 @@ export default function Home() {
           <span className="eyebrow"><Sparkles size={15} /> The intake that listens</span>
           <h1>Better context before<br />the visit begins.</h1>
           <p>
-            Talk naturally. Nursai asks useful follow-ups, takes structured notes in real time,
+            Talk naturally. Ditto asks useful follow-ups, takes structured notes in real time,
             and gives clinicians a focused view of what matters.
           </p>
         </div>
 
-        <div className="role-grid" aria-label="Choose your Nursai view">
+        <div className="role-grid" aria-label="Choose your Ditto view">
           <Link className="role-card role-card-patient" href="/patient">
             <span className="role-icon"><UserRound size={28} /></span>
             <span className="role-kicker">For patients</span>

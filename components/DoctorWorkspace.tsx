@@ -358,7 +358,7 @@ export function DoctorWorkspace() {
                     <strong>OpenAI Realtime</strong>
                     <small>Recommended default</small>
                   </span>
-                  <span>Original low-latency voice path using GPT Realtime, semantic turn detection, and the proven Nursai pacing.</span>
+                  <span>Original low-latency voice path using GPT Realtime, semantic turn detection, and the proven Ditto pacing.</span>
                 </span>
                 {voiceProvider === "openai" && <span className="active-provider-badge"><Check size={12} /> Active</span>}
               </button>
@@ -698,7 +698,7 @@ function TranscriptTab({ patient }: { patient: Patient }) {
             <div className={`transcript-turn ${entry.speaker}`} key={entry.id}>
               <div className="transcript-speaker">
                 <span>{entry.speaker === "patient" ? initials(patient.displayName) : "N"}</span>
-                <div><strong>{entry.speaker === "patient" ? patient.displayName : "Nursai"}</strong><time>{shortTime(entry.createdAt)}</time></div>
+                <div><strong>{entry.speaker === "patient" ? patient.displayName : "Ditto"}</strong><time>{shortTime(entry.createdAt)}</time></div>
               </div>
               <p>{entry.text}</p>
             </div>

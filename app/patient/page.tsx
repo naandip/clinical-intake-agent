@@ -3,7 +3,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { PatientIntake } from "@/components/PatientIntake";
 
 export const metadata: Metadata = {
-  title: "Voice intake · Nursai",
+  title: "Voice intake · Ditto",
   description: "Complete your health intake through a natural voice conversation.",
 };
 
