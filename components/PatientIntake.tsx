@@ -53,6 +53,13 @@ type RealtimeEvent = {
   response?: { output?: Array<Record<string, unknown>> };
 };
 
+type InworldSessionBootstrap = {
+  token: string;
+  callsUrl: string;
+  iceServers: RTCIceServer[];
+  session: Record<string, unknown>;
+};
+
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
   connecting: { label: "Joining your intake", detail: "Setting up a private voice session" },
   listening: { label: "Listening", detail: "Take your time—I won’t rush you" },
@@ -76,6 +83,26 @@ async function responseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(body.error || "The request could not be completed.");
   return body;
+}
+
+async function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 2_000) {
+  if (peer.iceGatheringState === "complete") return;
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      peer.removeEventListener("icegatheringstatechange", handleStateChange);
+      resolve();
+    };
+    const handleStateChange = () => {
+      if (peer.iceGatheringState === "complete") finish();
+    };
+    const timeout = window.setTimeout(finish, timeoutMs);
+    peer.addEventListener("icegatheringstatechange", handleStateChange);
+  });
 }
 
 function withOptimisticChanges(patient: Patient, changes: IntakeChange[]): Patient {
@@ -148,6 +175,7 @@ export function PatientIntake() {
   const patientIdRef = useRef("");
   const endingRef = useRef(false);
   const completedRef = useRef(false);
+  const sessionConfiguredRef = useRef(false);
   const processedCallsRef = useRef(new Set<string>());
   const savedTranscriptRef = useRef(new Set<string>());
   const eventHandlerRef = useRef<(event: RealtimeEvent) => void>(() => undefined);
@@ -312,6 +340,23 @@ export function PatientIntake() {
       (item) => item.type === "function_call",
     );
 
+    if (type === "session.updated" && !sessionConfiguredRef.current) {
+      sessionConfiguredRef.current = true;
+      setPhase("thinking");
+      sendEvent({
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "user",
+          content: [{
+            type: "input_text",
+            text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
+          }],
+        },
+      });
+      sendEvent({ type: "response.create" });
+    }
+
     if (type === "response.done" && Array.isArray(responseOutput)) {
       for (const item of responseOutput) {
         if (item.type === "function_call") {
@@ -384,6 +429,7 @@ export function PatientIntake() {
   }, [
     handleToolCall,
     recordTranscript,
+    sendEvent,
   ]);
 
   useEffect(() => {
@@ -428,6 +474,7 @@ export function PatientIntake() {
     setPhase("connecting");
     endingRef.current = false;
     completedRef.current = false;
+    sessionConfiguredRef.current = false;
     processedCallsRef.current.clear();
     savedTranscriptRef.current.clear();
 
@@ -443,21 +490,23 @@ export function PatientIntake() {
       setPatient(patientResult.patient);
       patientIdRef.current = patientResult.patient.id;
 
-      const tokenResponse = await fetch("/api/realtime/token", {
+      const tokenResponse = await fetch("/api/inworld/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ patientId: patientResult.patient.id }),
       });
-      const tokenResult = await responseJson<{ value: string }>(tokenResponse);
-      if (!tokenResult.value) throw new Error("The voice session credential was missing.");
+      const sessionResult = await responseJson<InworldSessionBootstrap>(tokenResponse);
+      if (!sessionResult.token || !sessionResult.callsUrl || !sessionResult.session) {
+        throw new Error("The Inworld voice session configuration was incomplete.");
+      }
 
-      const peer = new RTCPeerConnection();
+      const peer = new RTCPeerConnection({ iceServers: sessionResult.iceServers || [] });
       peerRef.current = peer;
       stream.getTracks().forEach((track) => peer.addTrack(track, stream));
       peer.ontrack = (trackEvent) => {
-        const remoteStream = trackEvent.streams[0];
+        const remoteStream = trackEvent.streams[0] || new MediaStream([trackEvent.track]);
         if (audioRef.current) audioRef.current.srcObject = remoteStream;
-        if (remoteStream) void attachAnalyser(remoteStream, outputAnalyserRef);
+        void attachAnalyser(remoteStream, outputAnalyserRef);
       };
       peer.onconnectionstatechange = () => {
         if (!endingRef.current && ["failed", "disconnected"].includes(peer.connectionState)) {
@@ -474,34 +523,35 @@ export function PatientIntake() {
       channel.onopen = () => {
         setPhase("thinking");
         sendEvent({
-          type: "conversation.item.create",
-          item: {
-            type: "message",
-            role: "user",
-            content: [{
-              type: "input_text",
-              text: "The patient is ready. Begin now with your brief welcome, then ask for their full name.",
-            }],
-          },
+          type: "session.update",
+          session: sessionResult.session,
         });
-        sendEvent({ type: "response.create" });
       };
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      const sdpResponse = await fetch("https://api.openai.com/v1/realtime/calls", {
+      await waitForIceGathering(peer);
+      const localSdp = peer.localDescription?.sdp || offer.sdp;
+      if (!localSdp) throw new Error("The browser could not create a WebRTC offer.");
+
+      const sdpResponse = await fetch(sessionResult.callsUrl, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${tokenResult.value}`,
+          Authorization: `Bearer ${sessionResult.token}`,
           "Content-Type": "application/sdp",
         },
-        body: offer.sdp,
+        body: localSdp,
       });
       if (!sdpResponse.ok) {
         const message = await sdpResponse.text();
-        throw new Error(message || "OpenAI could not establish the voice call.");
+        throw new Error(message || "Inworld could not establish the voice call.");
       }
-      await peer.setRemoteDescription({ type: "answer", sdp: await sdpResponse.text() });
+      const contentType = sdpResponse.headers.get("content-type") || "";
+      const answerSdp = contentType.includes("application/json")
+        ? ((await sdpResponse.json()) as { sdp?: string }).sdp
+        : await sdpResponse.text();
+      if (!answerSdp) throw new Error("Inworld returned an empty WebRTC answer.");
+      await peer.setRemoteDescription({ type: "answer", sdp: answerSdp });
     } catch (startError) {
       closeConnections();
       setError(
@@ -523,6 +573,7 @@ export function PatientIntake() {
   const resetIntake = useCallback(() => {
     closeConnections();
     patientIdRef.current = "";
+    sessionConfiguredRef.current = false;
     setPatient(null);
     setTurns([]);
     setCaptionFinalized({ patient: true, agent: true });

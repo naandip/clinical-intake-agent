@@ -1,21 +1,20 @@
 # Nursai
 
-Nursai is a voice-first patient intake prototype. A patient talks naturally with an OpenAI Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
+Nursai is a voice-first patient intake prototype. A patient talks naturally with an Inworld Realtime agent while structured notes appear on screen. The same durable record is available in a clinician workspace with triage signals, an evidence-linked history, and the full source transcript.
 
 ## Architecture
 
-- **Voice:** browser WebRTC to `gpt-realtime-2.1`, with semantic turn detection, interruption, streaming audio, and live transcription.
+- **Voice:** browser WebRTC to Inworld Realtime, using Inworld STT/TTS and `google-ai-studio/gemini-2.5-flash` for the conversation, with semantic turn detection, interruption, streaming audio, and live transcription.
 - **Note-taking:** Realtime function calls invoke `patch_intake` as information is provided and `complete_intake` after the patient reviews the summary.
 - **Persistence:** Cloudflare D1 stores patient records, structured intake fields, evidence, and transcript entries.
-- **Security boundary:** the long-lived OpenAI key remains in the server environment. The browser receives only a short-lived Realtime client secret.
+- **Security boundary:** the long-lived Inworld Base64 credential remains in the server environment. The browser receives only a short-lived Inworld JWT.
 
 ## Local development
 
-Use Node 22.13 or newer. Add one of these names to an ignored `.env` file:
+Use Node 22.13 or newer. Add the Base64 credential from the Inworld API Keys page to an ignored `.env` file:
 
 ```bash
-OPENAI_KEY=...
-# OPENAI_API_KEY is also supported
+INWORLD_API_KEY=...
 ```
 
 Then run:

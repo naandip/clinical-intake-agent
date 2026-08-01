@@ -13,13 +13,13 @@ test("defines the patient-or-clinician entry point", async () => {
   assert.doesNotMatch(page, /Your site is taking shape|react-loading-skeleton/);
 });
 
-test("defines both application views and keeps the OpenAI key server-side", async () => {
-  const [patientPage, doctorPage, patientClient, doctorClient, tokenRoute] = await Promise.all([
+test("defines both application views and keeps the Inworld key server-side", async () => {
+  const [patientPage, doctorPage, patientClient, doctorClient, sessionRoute] = await Promise.all([
     readFile(new URL("../app/patient/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/doctor/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
   ]);
   assert.match(patientPage, /PatientIntake/);
   assert.match(doctorPage, /DoctorWorkspace/);
@@ -33,9 +33,13 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.match(patientClient, /Your intake details/);
   assert.match(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
-  assert.match(tokenRoute, /realtime\/client_secrets/);
-  assert.match(tokenRoute, /gpt-realtime-2\.1/);
-  assert.match(tokenRoute, /OPENAI_KEY/);
+  assert.match(patientClient, /\/api\/inworld\/session/);
+  assert.match(patientClient, /session\.update/);
+  assert.match(sessionRoute, /auth\/v1\/tokens\/token:generate/);
+  assert.match(sessionRoute, /v1\/realtime\/ice-servers/);
+  assert.match(sessionRoute, /v1\/realtime\/calls/);
+  assert.match(sessionRoute, /INWORLD_API_KEY/);
+  assert.doesNotMatch(`${patientClient}\n${sessionRoute}`, /api\.openai\.com|OPENAI_KEY|gpt-realtime/);
 
   await assert.rejects(access(new URL("../app/_sites-preview", import.meta.url)));
   const envContents = await readFile(new URL("../.gitignore", import.meta.url), "utf8");
@@ -43,22 +47,26 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
 });
 
 test("defines structured note-taking and clinician completion tools", async () => {
-  const [tokenRoute, patientClient, clinicianClient] = await Promise.all([
-    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+  const [sessionRoute, patientClient, clinicianClient] = await Promise.all([
+    readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(tokenRoute, /patch_intake/);
-  assert.match(tokenRoute, /complete_intake/);
-  assert.match(tokenRoute, /semantic_vad/);
-  assert.match(tokenRoute, /eagerness: "low"/);
-  assert.match(tokenRoute, /create_response: true/);
-  assert.match(tokenRoute, /max_output_tokens: 900/);
-  assert.match(tokenRoute, /output: \{ voice: "marin", speed: 1\.02 \}/);
-  assert.doesNotMatch(tokenRoute, /silence_duration_ms/);
-  assert.doesNotMatch(tokenRoute, /delay: "minimal"/);
-  assert.doesNotMatch(tokenRoute, /RESPONSE_HANDOFF_DELAY_MS/);
+  assert.match(sessionRoute, /patch_intake/);
+  assert.match(sessionRoute, /complete_intake/);
+  assert.match(sessionRoute, /google-ai-studio\/gemini-2\.5-flash/);
+  assert.match(sessionRoute, /inworld\/inworld-stt-1/);
+  assert.match(sessionRoute, /inworld-tts-2/);
+  assert.match(sessionRoute, /voice: "Olivia"/);
+  assert.match(sessionRoute, /semantic_vad/);
+  assert.match(sessionRoute, /eagerness: "low"/);
+  assert.match(sessionRoute, /create_response: true/);
+  assert.match(sessionRoute, /max_output_tokens: 900/);
+  assert.match(sessionRoute, /auto_tool_response: false/);
+  assert.doesNotMatch(sessionRoute, /silence_duration_ms/);
+  assert.doesNotMatch(sessionRoute, /delay: "minimal"/);
+  assert.doesNotMatch(sessionRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
   assert.match(clinicianClient, /Full history/);
@@ -67,18 +75,18 @@ test("defines structured note-taking and clinician completion tools", async () =
 });
 
 test("keeps a small required intake core and enforces it before completion", async () => {
-  const [intake, tokenRoute, completeRoute] = await Promise.all([
+  const [intake, sessionRoute, completeRoute] = await Promise.all([
     readFile(new URL("../lib/intake.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/inworld/session/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/patients/[id]/complete/route.ts", import.meta.url), "utf8"),
   ]);
 
   for (const field of ["full_name", "date_of_birth", "reason_for_visit", "medications", "allergies"]) {
     assert.match(intake, new RegExp(`"${field}"`));
   }
-  assert.match(tokenRoute, /Start the required core in this order: full name, date of birth, reason for visit, current medications, then allergies/);
-  assert.match(tokenRoute, /first spoken question must be for their full name/);
-  assert.match(tokenRoute, /remaining fields only when they are relevant/);
+  assert.match(sessionRoute, /Start the required core in this order: full name, date of birth, reason for visit, current medications, then allergies/);
+  assert.match(sessionRoute, /first spoken question must be for their full name/);
+  assert.match(sessionRoute, /remaining fields only when they are relevant/);
   assert.match(completeRoute, /getMissingRequiredIntakeFields/);
   assert.match(completeRoute, /status: 409/);
 });
