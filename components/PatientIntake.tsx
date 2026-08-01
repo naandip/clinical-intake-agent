@@ -128,6 +128,10 @@ export function PatientIntake() {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [activeSpeaker, setActiveSpeaker] = useState<Speaker>("agent");
   const [turns, setTurns] = useState<SessionTurn[]>([]);
+  const [captionFinalized, setCaptionFinalized] = useState<Record<Speaker, boolean>>({
+    patient: true,
+    agent: false,
+  });
   const [error, setError] = useState("");
   const [micMuted, setMicMuted] = useState(false);
   const [recentFields, setRecentFields] = useState<Set<IntakeFieldKey>>(new Set());
@@ -273,7 +277,20 @@ export function PatientIntake() {
             urgency: args.urgency,
           }),
         });
-        const result = await responseJson<{ patient: Patient }>(response);
+        const result = (await response.json()) as {
+          patient?: Patient;
+          error?: string;
+          missingFields?: IntakeFieldKey[];
+        };
+        if (!response.ok) {
+          replyToTool(callId, {
+            ok: false,
+            error: result.error || "The intake is missing required details.",
+            missing_fields: result.missingFields || [],
+          });
+          return;
+        }
+        if (!result.patient) throw new Error("The completed patient record was missing.");
         completedRef.current = true;
         setPatient(result.patient);
         replyToTool(callId, { ok: true, intake_status: "ready_for_clinician" });
@@ -310,6 +327,7 @@ export function PatientIntake() {
     if (type === "input_audio_buffer.speech_started") {
       setActiveSpeaker("patient");
       setPhase("listening");
+      setCaptionFinalized({ patient: false, agent: true });
       patientCaptionRef.current?.clear();
       agentCaptionRef.current?.clear();
     } else if (type === "input_audio_buffer.speech_stopped") {
@@ -321,12 +339,16 @@ export function PatientIntake() {
       const transcript = event.transcript || patientCaptionRef.current?.current() || "";
       patientCaptionRef.current?.replace(transcript);
       recordTranscript("patient", transcript, event.item_id || "");
+      setCaptionFinalized((current) => ({ ...current, patient: true }));
     } else if (
       type === "response.output_audio_transcript.delta" ||
       type === "response.audio_transcript.delta"
     ) {
       setActiveSpeaker("agent");
       setPhase("speaking");
+      setCaptionFinalized((current) => current.agent
+        ? { ...current, agent: false }
+        : current);
       if (event.delta) agentCaptionRef.current?.append(event.delta);
     } else if (
       type === "response.output_audio_transcript.done" ||
@@ -335,9 +357,11 @@ export function PatientIntake() {
       const transcript = event.transcript || agentCaptionRef.current?.current() || "";
       agentCaptionRef.current?.replace(transcript);
       recordTranscript("agent", transcript, event.item_id || event.response_id || "");
+      setCaptionFinalized((current) => ({ ...current, agent: true }));
     } else if (type === "response.created") {
       setActiveSpeaker("agent");
       agentCaptionRef.current?.clear();
+      setCaptionFinalized((current) => ({ ...current, agent: false }));
       setPhase("thinking");
     } else if (type === "output_audio_buffer.started") {
       setActiveSpeaker("agent");
@@ -392,6 +416,7 @@ export function PatientIntake() {
   const startIntake = useCallback(async () => {
     setError("");
     setTurns([]);
+    setCaptionFinalized({ patient: true, agent: false });
     setMicMuted(false);
     setActiveSpeaker("agent");
     patientCaptionRef.current?.clear();
@@ -496,6 +521,7 @@ export function PatientIntake() {
     patientIdRef.current = "";
     setPatient(null);
     setTurns([]);
+    setCaptionFinalized({ patient: true, agent: true });
     setError("");
     setMicMuted(false);
     patientCaptionRef.current?.clear();
@@ -534,9 +560,8 @@ export function PatientIntake() {
     : 0;
   const active = phase !== "idle" && ["connecting", "listening", "thinking", "speaking"].includes(phase);
   const auraPhase: AuraPhase = phase === "idle" ? "listening" : phase;
-  const livePlaceholder = activeSpeaker === "patient"
-    ? micMuted ? "Your microphone is muted" : "Go ahead—I’m listening"
-    : phase === "connecting" ? "Joining the conversation…" : "One moment…";
+  const patientPlaceholder = micMuted ? "Your microphone is muted" : "Go ahead—I’m listening";
+  const agentPlaceholder = phase === "connecting" ? "Joining the conversation…" : "One moment…";
 
   if (phase === "idle") {
     return (
@@ -635,31 +660,42 @@ export function PatientIntake() {
             </div>
           </div>
 
-          <div className={`streaming-caption speaker-${activeSpeaker}`} aria-live="polite" aria-atomic="false">
-            <span>{activeSpeaker === "patient" ? "You" : "Nursai"}</span>
-            <SmoothStreamingCaption
-              ref={patientCaptionRef}
-              active={activeSpeaker === "patient"}
-              charactersPerSecond={48}
-              placeholder={livePlaceholder}
-              streaming={active}
-            />
-            <SmoothStreamingCaption
-              ref={agentCaptionRef}
-              active={activeSpeaker === "agent"}
-              charactersPerSecond={50}
-              placeholder={livePlaceholder}
-              streaming={active}
-            />
-          </div>
-
-          <div className="recent-turns" aria-label="Recent conversation">
-            {turns.slice(-3).map((turn) => (
-              <div className={`recent-turn turn-${turn.speaker}`} key={turn.id}>
-                <span>{turn.speaker === "patient" ? "You" : "N"}</span>
-                <p>{turn.text}</p>
+          <div className="live-transcript-panel" aria-label="Live conversation transcript">
+            <div className="live-transcript-heading">
+              <span>Live transcript</span>
+              <small>Recent turns stay in view</small>
+            </div>
+            <div className="live-transcript-feed" aria-live="polite" aria-atomic="false">
+              {turns.slice(-2).map((turn, index, visibleTurns) => (
+                <div
+                  className={`live-transcript-turn turn-${turn.speaker} ${index === visibleTurns.length - 1 ? "is-latest" : ""}`}
+                  key={turn.id}
+                >
+                  <span>{turn.speaker === "patient" ? "You" : "N"}</span>
+                  <p>{turn.text}</p>
+                </div>
+              ))}
+              <div className={`live-transcript-turn turn-patient is-current ${captionFinalized.patient ? "is-hidden" : ""}`}>
+                <span>You</span>
+                <SmoothStreamingCaption
+                  ref={patientCaptionRef}
+                  active={!captionFinalized.patient}
+                  charactersPerSecond={48}
+                  placeholder={patientPlaceholder}
+                  streaming={active && activeSpeaker === "patient"}
+                />
               </div>
-            ))}
+              <div className={`live-transcript-turn turn-agent is-current ${captionFinalized.agent ? "is-hidden" : ""}`}>
+                <span>N</span>
+                <SmoothStreamingCaption
+                  ref={agentCaptionRef}
+                  active={!captionFinalized.agent}
+                  charactersPerSecond={50}
+                  placeholder={agentPlaceholder}
+                  streaming={active && activeSpeaker === "agent"}
+                />
+              </div>
+            </div>
           </div>
 
           <div className="voice-control-dock" aria-label="Voice conversation controls">

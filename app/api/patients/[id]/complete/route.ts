@@ -1,5 +1,9 @@
-import { completeIntake } from "@/db/patients";
-import type { Patient } from "@/lib/intake";
+import { completeIntake, getPatient } from "@/db/patients";
+import {
+  getMissingRequiredIntakeFields,
+  INTAKE_FIELD_MAP,
+  type Patient,
+} from "@/lib/intake";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -22,6 +26,22 @@ export async function POST(request: Request, context: RouteContext) {
       return Response.json(
         { error: "Summary, suggested specialty, and routing reason are required." },
         { status: 400 },
+      );
+    }
+
+    const patient = await getPatient(id);
+    if (!patient) {
+      return Response.json({ error: "Patient not found." }, { status: 404 });
+    }
+    const missingFields = getMissingRequiredIntakeFields(patient.fields);
+    if (missingFields.length > 0) {
+      const missingLabels = missingFields.map((key) => INTAKE_FIELD_MAP[key].label);
+      return Response.json(
+        {
+          error: `Required details still needed: ${missingLabels.join(", ")}.`,
+          missingFields,
+        },
+        { status: 409 },
       );
     }
 

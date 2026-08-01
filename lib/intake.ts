@@ -19,6 +19,14 @@ export const INTAKE_FIELD_DEFINITIONS = [
 
 export type IntakeFieldKey = (typeof INTAKE_FIELD_DEFINITIONS)[number]["key"];
 
+export const REQUIRED_INTAKE_FIELD_KEYS = [
+  "full_name",
+  "date_of_birth",
+  "reason_for_visit",
+  "medications",
+  "allergies",
+] as const satisfies readonly IntakeFieldKey[];
+
 export const INTAKE_FIELD_KEYS = INTAKE_FIELD_DEFINITIONS.map(
   (field) => field.key,
 ) as IntakeFieldKey[];
@@ -26,6 +34,13 @@ export const INTAKE_FIELD_KEYS = INTAKE_FIELD_DEFINITIONS.map(
 export const INTAKE_FIELD_MAP = Object.fromEntries(
   INTAKE_FIELD_DEFINITIONS.map((field) => [field.key, field]),
 ) as Record<IntakeFieldKey, (typeof INTAKE_FIELD_DEFINITIONS)[number]>;
+
+export function getMissingRequiredIntakeFields(
+  fields: ReadonlyArray<Pick<IntakeField, "fieldKey" | "value">>,
+) {
+  const captured = new Map(fields.map((field) => [field.fieldKey, field.value.trim()]));
+  return REQUIRED_INTAKE_FIELD_KEYS.filter((key) => !captured.get(key));
+}
 
 export type IntakeChange = {
   field: IntakeFieldKey;

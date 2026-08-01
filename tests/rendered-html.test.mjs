@@ -27,6 +27,8 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.match(patientClient, /Start voice intake/);
   assert.match(patientClient, /VoiceAura/);
   assert.match(patientClient, /SmoothStreamingCaption/);
+  assert.match(patientClient, /Live transcript/);
+  assert.match(patientClient, /turns\.slice\(-2\)/);
   assert.match(doctorClient, /Clinical intake workspace/);
   assert.match(doctorClient, /Patient queue/);
   assert.match(tokenRoute, /realtime\/client_secrets/);
@@ -56,4 +58,20 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.match(clinicianClient, /Full history/);
   assert.match(clinicianClient, /Transcript/);
   assert.match(clinicianClient, /Suggested routing/);
+});
+
+test("keeps a small required intake core and enforces it before completion", async () => {
+  const [intake, tokenRoute, completeRoute] = await Promise.all([
+    readFile(new URL("../lib/intake.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/patients/[id]/complete/route.ts", import.meta.url), "utf8"),
+  ]);
+
+  for (const field of ["full_name", "date_of_birth", "reason_for_visit", "medications", "allergies"]) {
+    assert.match(intake, new RegExp(`"${field}"`));
+  }
+  assert.match(tokenRoute, /five core details/);
+  assert.match(tokenRoute, /remaining fields only when they are relevant/);
+  assert.match(completeRoute, /getMissingRequiredIntakeFields/);
+  assert.match(completeRoute, /status: 409/);
 });
