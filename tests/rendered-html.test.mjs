@@ -233,6 +233,8 @@ test("keeps the doctor queue focused on all active, priority, and seen records",
   assert.match(styles, /-webkit-line-clamp: unset/);
   assert.match(doctorClient, /displayGender\(chartPatient\.pronouns\)/);
   assert.doesNotMatch(doctorClient, /Gender: \$\{chartPatient\.pronouns\}/);
+  assert.match(doctorClient, /Source note: \{sourceValue\}/);
+  assert.doesNotMatch(doctorClient, /Source: “\{sourceValue\}”/);
   assert.match(patientStore, /pronouns: "Female"/);
   assert.match(patientStore, /pronouns: "Male"/);
   assert.doesNotMatch(patientStore, /pronouns: "she\/her"|pronouns: "he\/him"/);

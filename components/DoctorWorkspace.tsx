@@ -860,7 +860,7 @@ function HistoryTab({ groups }: {
                   <div className="history-label">{definition.label}</div>
                   <div className="history-value">
                     <p>{displayValue || "Not captured"}</p>
-                    {field?.evidence && <small>Source: “{sourceValue}”</small>}
+                    {field?.evidence && <small>Source note: {sourceValue}</small>}
                   </div>
                   <div className="history-certainty">
                     {field && displayValue ? <span className={`certainty-${field.certainty}`}><Check size={12} /> {field.certainty}</span> : <span>—</span>}
