@@ -12,6 +12,9 @@ test("uses the patient intake as the primary entry point", async () => {
   assert.match(page, /PatientIntake/);
   assert.doesNotMatch(page, /Choose your view|Clinical queue|href="\/doctor"/);
   assert.doesNotMatch(patientHeader, /Secure intake/);
+  assert.match(patientHeader, /Patient intake/);
+  assert.match(patientHeader, /href="\/doctor"/);
+  assert.match(patientHeader, /Switch to doctor view/);
   assert.match(patientHeader, /Intl\.DateTimeFormat/);
   assert.match(patientHeader, /America\/Los_Angeles/);
   assert.match(patientHeader, /timeZoneName: "short"/);
@@ -215,6 +218,9 @@ test("keeps the active doctor queue focused on ready and priority intakes", asyn
   ]);
 
   assert.doesNotMatch(header, /Switch view|Clinical queue/);
+  assert.match(header, /Doctor view/);
+  assert.match(header, /href="\/"/);
+  assert.match(header, /Switch to patient intake/);
   assert.match(doctorClient, /type QueueFilter = "ready" \| "priority" \| "seen"/);
   assert.match(doctorClient, /useState<QueueFilter>\("ready"\)/);
   assert.match(doctorClient, /item\.status === "ready"/);

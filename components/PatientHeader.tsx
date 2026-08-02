@@ -1,6 +1,7 @@
 "use client";
 
-import { Activity, Clock3 } from "lucide-react";
+import Link from "next/link";
+import { Activity, ArrowRightLeft, Clock3 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 const PACIFIC_TIME_ZONE = "America/Los_Angeles";
@@ -42,6 +43,14 @@ export function PatientHeader() {
             <span suppressHydrationWarning>{dateTime.date}</span>
             <strong suppressHydrationWarning><Clock3 size={15} /> {dateTime.time}</strong>
           </time>
+          <Link
+            href="/doctor"
+            className="view-switch-link patient-view-switch"
+            aria-label="Switch to doctor view"
+          >
+            <ArrowRightLeft size={15} />
+            <span>Switch to doctor view</span>
+          </Link>
         </div>
       </div>
     </header>

@@ -130,6 +130,18 @@ input:focus-visible {
   letter-spacing: -0.035em;
 }
 
+.brand-view-label {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e7f1ed;
+  color: #4b726c;
+  font-size: 10px;
+  font-weight: 740;
+  letter-spacing: 0.055em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
 .brand-mark {
   display: grid;
   width: 38px;
@@ -146,6 +158,29 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.view-switch-link {
+  display: inline-flex;
+  min-height: 38px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.view-switch-link:hover {
+  border-color: rgba(12, 118, 111, 0.28);
+  background: white;
+  color: var(--teal-deep);
 }
 
 .header-link {
@@ -2765,6 +2800,7 @@ input:focus-visible {
 
   .header-inner {
     height: 64px;
+    gap: 8px;
   }
 
   .app-header {
@@ -2778,12 +2814,22 @@ input:focus-visible {
   }
 
   .brand {
+    gap: 7px;
     font-size: 18px;
+  }
+
+  .brand-view-label {
+    padding: 4px 6px;
+    font-size: 8.5px;
   }
 
   .brand-mark {
     width: 34px;
     height: 34px;
+  }
+
+  .header-nav {
+    gap: 5px;
   }
 
   .header-link:first-child span {
@@ -2896,8 +2942,23 @@ input:focus-visible {
   }
 
   .voice-settings-trigger {
-    min-width: 160px;
-    flex: 1;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+    flex: 0 0 38px;
+  }
+
+  .voice-settings-trigger > span,
+  .view-switch-link > span {
+    display: none;
+  }
+
+  .view-switch-link {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
   }
 
   .voice-provider-options {
