@@ -13,6 +13,8 @@ test("uses the patient intake as the primary entry point", async () => {
   assert.doesNotMatch(page, /Choose your view|Clinical queue|href="\/doctor"/);
   assert.doesNotMatch(patientHeader, /Secure intake/);
   assert.match(patientHeader, /Intl\.DateTimeFormat/);
+  assert.match(patientHeader, /America\/Los_Angeles/);
+  assert.match(patientHeader, /timeZoneName: "short"/);
   assert.doesNotMatch(page, /Your site is taking shape|react-loading-skeleton/);
 });
 
@@ -88,13 +90,15 @@ test("defines structured note-taking and clinician completion tools", async () =
 
   assert.match(tokenRoute, /patch_intake/);
   assert.match(tokenRoute, /complete_intake/);
-  assert.match(tokenRoute, /semantic_vad/);
-  assert.match(tokenRoute, /eagerness: "low"/);
+  assert.match(tokenRoute, /type: "server_vad"/);
+  assert.match(tokenRoute, /threshold: 0\.35/);
+  assert.match(tokenRoute, /prefix_padding_ms: 600/);
+  assert.match(tokenRoute, /silence_duration_ms: 1400/);
   assert.match(tokenRoute, /create_response: true/);
   assert.match(tokenRoute, /max_output_tokens: 900/);
   assert.match(tokenRoute, /output: \{ voice: "marin", speed: 1\.02 \}/);
-  assert.doesNotMatch(tokenRoute, /silence_duration_ms/);
-  assert.doesNotMatch(tokenRoute, /delay: "minimal"/);
+  assert.match(tokenRoute, /delay: "high"/);
+  assert.match(tokenRoute, /keywords: TRANSCRIPTION_KEYWORDS/);
   assert.doesNotMatch(tokenRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);

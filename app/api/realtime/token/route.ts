@@ -7,6 +7,15 @@ import {
 } from "@/lib/intake";
 
 const REALTIME_MODEL = "gpt-realtime-2.1";
+const TRANSCRIPTION_KEYWORDS = [
+  "date of birth",
+  "medication",
+  "dosage",
+  "milligrams",
+  "allergy",
+  "symptom",
+  "pain scale",
+];
 
 function getOpenAIKey() {
   const workerEnv = env as unknown as {
@@ -188,10 +197,14 @@ export async function POST(request: Request) {
                 model: "gpt-live-transcribe",
                 languages: ["en"],
                 prompt: "Medical intake conversation. Preserve medication names, symptoms, dates, and patient corrections accurately. Format spoken numbers as digits for dates, ages, phone numbers, times, durations, dosages, quantities, pain scales, and measurements.",
+                keywords: TRANSCRIPTION_KEYWORDS,
+                delay: "high",
               },
               turn_detection: {
-                type: "semantic_vad",
-                eagerness: "low",
+                type: "server_vad",
+                threshold: 0.35,
+                prefix_padding_ms: 600,
+                silence_duration_ms: 1400,
                 create_response: true,
                 interrupt_response: true,
               },

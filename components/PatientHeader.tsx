@@ -3,6 +3,8 @@
 import { Activity, Clock3 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+const PACIFIC_TIME_ZONE = "America/Los_Angeles";
+
 export function PatientHeader() {
   const [now, setNow] = useState(() => new Date());
 
@@ -16,10 +18,13 @@ export function PatientHeader() {
       weekday: "long",
       month: "long",
       day: "numeric",
+      timeZone: PACIFIC_TIME_ZONE,
     }).format(now),
     time: new Intl.DateTimeFormat(undefined, {
       hour: "numeric",
       minute: "2-digit",
+      timeZone: PACIFIC_TIME_ZONE,
+      timeZoneName: "short",
     }).format(now),
   }), [now]);
 
