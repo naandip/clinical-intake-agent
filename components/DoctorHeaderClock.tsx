@@ -14,13 +14,13 @@ export function DoctorHeaderClock() {
   }, []);
 
   const dateTime = useMemo(() => ({
-    date: new Intl.DateTimeFormat(undefined, {
+    date: new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       month: "long",
       day: "numeric",
       timeZone: PACIFIC_TIME_ZONE,
     }).format(now),
-    time: new Intl.DateTimeFormat(undefined, {
+    time: new Intl.DateTimeFormat("en-US", {
       hour: "numeric",
       minute: "2-digit",
       timeZone: PACIFIC_TIME_ZONE,

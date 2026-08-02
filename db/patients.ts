@@ -9,6 +9,13 @@ import {
   type PatientListItem,
   type TranscriptEntry,
 } from "../lib/intake";
+import {
+  DEMO_CLINICIAN_RECORDS,
+  DEMO_DATASET_VERSION,
+  DEMO_FIELDS,
+  DEMO_PATIENTS,
+  DEMO_TRANSCRIPTS,
+} from "./demo-patients";
 
 type PatientRow = {
   id: string;
@@ -133,146 +140,31 @@ async function initializeDatabase() {
       "CREATE INDEX IF NOT EXISTS transcript_patient_idx ON transcript_entries(patient_id, created_at)",
     ),
   ]);
+  await resetDemoDatasetIfNeeded(database);
   await seedDemoData(database);
 }
 
-const DEMO_PATIENTS = [
-  {
-    id: "PT-1048",
-    name: "Maya Chen",
-    dob: "1992-04-18",
-    pronouns: "Female",
-    status: "ready",
-    urgency: "priority",
-    concern: "Intermittent chest pressure and shortness of breath",
-    summary:
-      "Three days of intermittent central chest pressure, rated 7/10 at worst, with shortness of breath on exertion. Episodes last 5–10 minutes and improve with rest. Denies fever. Reports a family history of early coronary disease.",
-    specialty: "Cardiology",
-    routing:
-      "Exertional chest symptoms and family history warrant prompt clinician review.",
-    completed: 14,
-    updated: "2026-08-01 09:42:00",
-  },
-  {
-    id: "PT-1039",
-    name: "Daniel Brooks",
-    dob: "1974-11-03",
-    pronouns: "Male",
-    status: "ready",
-    urgency: "routine",
-    concern: "Persistent right knee pain after running",
-    summary:
-      "Six weeks of right anterior knee pain after increasing running mileage. Worse on stairs and after prolonged sitting, improved by rest and ice. No acute injury, locking, fever, or visible swelling.",
-    specialty: "Sports medicine",
-    routing: "Mechanical, activity-related knee symptoms without reported red flags.",
-    completed: 15,
-    updated: "2026-08-01 08:18:00",
-  },
-  {
-    id: "PT-1027",
-    name: "Aisha Patel",
-    dob: "1998-02-22",
-    pronouns: "Female",
-    status: "in_progress",
-    urgency: "soon",
-    concern: "Increasing migraine frequency",
-    summary:
-      "Intake in progress. Patient reports headaches have increased from monthly to weekly and are sometimes accompanied by visual changes and nausea.",
-    specialty: "Neurology",
-    routing: "Change in headache frequency and associated visual symptoms need review.",
-    completed: 9,
-    updated: "2026-08-01 07:55:00",
-  },
-  {
-    id: "PT-1012",
-    name: "Luis Ramirez",
-    dob: "1985-07-09",
-    pronouns: "Male",
-    status: "reviewed",
-    urgency: "routine",
-    concern: "Recurring upper abdominal discomfort after meals",
-    summary:
-      "Two months of burning upper abdominal discomfort after large or spicy meals, sometimes with sour taste. Improved with antacids. No reported vomiting, black stools, unintentional weight loss, or dysphagia.",
-    specialty: "Primary care",
-    routing: "Stable meal-related symptoms appropriate for initial primary-care evaluation.",
-    completed: 16,
-    updated: "2026-07-31 16:24:00",
-  },
-] as const;
+async function resetDemoDatasetIfNeeded(database: D1Database) {
+  const currentVersion = await database
+    .prepare("SELECT value FROM app_settings WHERE key = ?")
+    .bind("demo_dataset_version")
+    .first<{ value: string }>();
+  if (currentVersion?.value === DEMO_DATASET_VERSION) return;
 
-const DEMO_FIELDS: Record<string, Partial<Record<IntakeFieldKey, string>>> = {
-  "PT-1048": {
-    full_name: "Maya Chen",
-    date_of_birth: "April 18, 1992",
-    pronouns: "Female",
-    reason_for_visit: "Chest pressure with shortness of breath",
-    symptom_onset: "Started three days ago; intermittent 5–10 minute episodes",
-    symptom_location: "Center of chest",
-    symptom_quality: "Pressure and tightness",
-    severity: "7 out of 10 at worst",
-    aggravating_factors: "Walking uphill or climbing stairs",
-    relieving_factors: "Rest",
-    associated_symptoms: "Shortness of breath; denies fever",
-    medications: "Combined oral contraceptive; occasional ibuprofen",
-    allergies: "Penicillin — rash",
-    medical_history: "No known heart disease",
-    family_history: "Father had a heart attack at 49",
-  },
-  "PT-1039": {
-    full_name: "Daniel Brooks",
-    date_of_birth: "November 3, 1974",
-    reason_for_visit: "Right knee pain",
-    symptom_onset: "Six weeks after increasing running mileage",
-    symptom_location: "Front of right knee",
-    symptom_quality: "Dull ache",
-    severity: "5 out of 10",
-    aggravating_factors: "Stairs, running, prolonged sitting",
-    relieving_factors: "Rest and ice",
-    associated_symptoms: "No locking, fever, or visible swelling",
-    medications: "Ibuprofen as needed",
-    allergies: "No known drug allergies",
-    medical_history: "Hypertension",
-    family_history: "Noncontributory",
-    social_history: "Runs 15–20 miles per week",
-  },
-  "PT-1027": {
-    full_name: "Aisha Patel",
-    date_of_birth: "February 22, 1998",
-    reason_for_visit: "Migraines are happening more often",
-    symptom_onset: "Increased from monthly to weekly over two months",
-    symptom_location: "Usually left-sided",
-    symptom_quality: "Throbbing",
-    severity: "8 out of 10",
-    associated_symptoms: "Visual changes and nausea",
-    medications: "Sumatriptan as needed",
-    allergies: "No known drug allergies",
-  },
-  "PT-1012": {
-    full_name: "Luis Ramirez",
-    date_of_birth: "July 9, 1985",
-    pronouns: "Male",
-    reason_for_visit: "Burning upper abdominal discomfort",
-    symptom_onset: "Intermittent for two months",
-    symptom_location: "Upper middle abdomen",
-    symptom_quality: "Burning",
-    severity: "4 out of 10",
-    aggravating_factors: "Large or spicy meals",
-    relieving_factors: "Antacids",
-    associated_symptoms: "Sour taste; no vomiting, black stools, weight loss, or trouble swallowing",
-    medications: "Calcium carbonate as needed",
-    allergies: "No known drug allergies",
-    medical_history: "Seasonal allergies",
-    family_history: "Mother has reflux",
-    social_history: "Coffee twice daily; does not smoke",
-  },
-};
-
-const DEMO_CLINICIAN_RECORDS: Record<string, { notes: string; prescription: string }> = {
-  "PT-1012": {
-    notes: "Symptoms remain stable and meal-related without reported alarm features. Discussed dietary triggers and return precautions.",
-    prescription: "Omeprazole 20 mg by mouth once daily before breakfast for 14 days.",
-  },
-};
+  await database.batch([
+    database.prepare("DELETE FROM clinician_records"),
+    database.prepare("DELETE FROM transcript_entries"),
+    database.prepare("DELETE FROM intake_fields"),
+    database.prepare("DELETE FROM patients"),
+    database
+      .prepare(`INSERT INTO app_settings (key, value, updated_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = CURRENT_TIMESTAMP`)
+      .bind("demo_dataset_version", DEMO_DATASET_VERSION),
+  ]);
+}
 
 async function seedDemoData(database: D1Database) {
   const statements: D1PreparedStatement[] = [];
@@ -298,7 +190,7 @@ async function seedDemoData(database: D1Database) {
           patient.completed,
           patient.updated,
           patient.updated,
-          patient.status === "in_progress" ? null : patient.updated,
+          patient.updated,
         ),
     );
 
@@ -339,26 +231,28 @@ async function seedDemoData(database: D1Database) {
     }
   }
 
-  const transcriptSeed = [
-    ["TX-1048-1", "PT-1048", "patient", "It feels like pressure in the center of my chest, mostly when I walk uphill.", "2026-08-01 09:37:00"],
-    ["TX-1048-2", "PT-1048", "agent", "How long do the episodes last, and what makes them better?", "2026-08-01 09:38:00"],
-    ["TX-1048-3", "PT-1048", "patient", "Usually five or ten minutes. They settle down when I rest.", "2026-08-01 09:38:30"],
-    ["TX-1048-4", "PT-1048", "agent", "Is there any relevant heart history in your family?", "2026-08-01 09:39:10"],
-    ["TX-1048-5", "PT-1048", "patient", "My dad had a heart attack when he was forty-nine.", "2026-08-01 09:39:30"],
-    ["TX-1039-1", "PT-1039", "patient", "My right knee started aching after I increased my running mileage.", "2026-08-01 08:11:00"],
-    ["TX-1039-2", "PT-1039", "agent", "What activities make it most noticeable?", "2026-08-01 08:11:22"],
-    ["TX-1039-3", "PT-1039", "patient", "Stairs, running, and standing up after sitting for a while.", "2026-08-01 08:11:44"],
-  ] as const;
-
-  for (const entry of transcriptSeed) {
-    statements.push(
-      database
-        .prepare("INSERT OR IGNORE INTO transcript_entries (id, patient_id, speaker, text, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(...entry),
-    );
+  for (const patient of DEMO_PATIENTS) {
+    const transcript = DEMO_TRANSCRIPTS[patient.id] ?? [];
+    const completedAt = Date.parse(`${patient.updated.replace(" ", "T")}Z`);
+    const startedAt = completedAt - transcript.length * 45_000;
+    transcript.forEach((entry, index) => {
+      statements.push(
+        database
+          .prepare("INSERT OR IGNORE INTO transcript_entries (id, patient_id, speaker, text, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(
+            `TX-${patient.id.slice(3)}-${String(index + 1).padStart(2, "0")}`,
+            patient.id,
+            entry.speaker,
+            entry.text,
+            new Date(startedAt + index * 45_000).toISOString(),
+          ),
+      );
+    });
   }
 
-  if (statements.length > 0) await database.batch(statements);
+  for (let index = 0; index < statements.length; index += 75) {
+    await database.batch(statements.slice(index, index + 75));
+  }
 }
 
 function mapPatient(row: PatientRow): Omit<

@@ -121,6 +121,13 @@ input:focus-visible {
   height: 72px;
 }
 
+.header-left {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -2830,6 +2837,10 @@ input:focus-visible {
   .header-inner {
     height: 64px;
     gap: 8px;
+  }
+
+  .header-left {
+    gap: 5px;
   }
 
   .app-header {

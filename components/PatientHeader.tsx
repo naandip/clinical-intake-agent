@@ -15,13 +15,13 @@ export function PatientHeader() {
   }, []);
 
   const dateTime = useMemo(() => ({
-    date: new Intl.DateTimeFormat(undefined, {
+    date: new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       month: "long",
       day: "numeric",
       timeZone: PACIFIC_TIME_ZONE,
     }).format(now),
-    time: new Intl.DateTimeFormat(undefined, {
+    time: new Intl.DateTimeFormat("en-US", {
       hour: "numeric",
       minute: "2-digit",
       timeZone: PACIFIC_TIME_ZONE,
@@ -32,17 +32,12 @@ export function PatientHeader() {
   return (
     <header className="patient-header">
       <div className="page-shell patient-header-inner">
-        <div className="patient-brand" aria-label="Ditto patient intake">
-          <span className="patient-brand-mark"><Activity size={20} strokeWidth={2.35} /></span>
-          <span className="patient-brand-name">Ditto</span>
-          <span className="patient-brand-label">Patient intake</span>
-        </div>
-
-        <div className="patient-header-meta">
-          <time dateTime={now.toISOString()} suppressHydrationWarning>
-            <span suppressHydrationWarning>{dateTime.date}</span>
-            <strong suppressHydrationWarning><Clock3 size={15} /> {dateTime.time}</strong>
-          </time>
+        <div className="patient-header-left">
+          <div className="patient-brand" aria-label="Ditto patient intake">
+            <span className="patient-brand-mark"><Activity size={20} strokeWidth={2.35} /></span>
+            <span className="patient-brand-name">Ditto</span>
+            <span className="patient-brand-label">Patient intake</span>
+          </div>
           <Link
             href="/doctor"
             className="view-switch-link patient-view-switch"
@@ -51,6 +46,13 @@ export function PatientHeader() {
             <ArrowRightLeft size={15} />
             <span>Switch to doctor view</span>
           </Link>
+        </div>
+
+        <div className="patient-header-meta">
+          <time dateTime={now.toISOString()} suppressHydrationWarning>
+            <span suppressHydrationWarning>{dateTime.date}</span>
+            <strong suppressHydrationWarning><Clock3 size={15} /> {dateTime.time}</strong>
+          </time>
         </div>
       </div>
     </header>

@@ -15,9 +15,12 @@ test("uses the patient intake as the primary entry point", async () => {
   assert.match(patientHeader, /Patient intake/);
   assert.match(patientHeader, /href="\/doctor"/);
   assert.match(patientHeader, /Switch to doctor view/);
+  assert.ok(patientHeader.indexOf("patient-view-switch") < patientHeader.indexOf("patient-header-meta"));
   assert.match(patientHeader, /Intl\.DateTimeFormat/);
+  assert.match(patientHeader, /Intl\.DateTimeFormat\("en-US"/);
   assert.match(patientHeader, /America\/Los_Angeles/);
   assert.match(patientHeader, /timeZoneName: "short"/);
+  assert.ok(patientHeader.indexOf("dateTime.date") < patientHeader.indexOf("dateTime.time"));
   assert.doesNotMatch(page, /Your site is taking shape|react-loading-skeleton/);
 });
 
@@ -210,11 +213,10 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
 });
 
 test("keeps the doctor queue focused on all active, priority, and seen records", async () => {
-  const [header, headerClock, doctorClient, patientStore, waitingSummaryRoute, styles] = await Promise.all([
+  const [header, headerClock, doctorClient, waitingSummaryRoute, styles] = await Promise.all([
     readFile(new URL("../components/AppHeader.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorHeaderClock.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
@@ -224,9 +226,13 @@ test("keeps the doctor queue focused on all active, priority, and seen records",
   assert.match(header, /href="\/"/);
   assert.match(header, /Switch to patient intake/);
   assert.match(header, /DoctorHeaderClock/);
+  assert.ok(header.indexOf("view-switch-link") < header.indexOf("header-nav"));
+  assert.ok(header.indexOf("doctor-voice-engine-control") < header.indexOf("<DoctorHeaderClock"));
   assert.match(headerClock, /Intl\.DateTimeFormat/);
+  assert.match(headerClock, /Intl\.DateTimeFormat\("en-US"/);
   assert.match(headerClock, /America\/Los_Angeles/);
   assert.match(headerClock, /timeZoneName: "short"/);
+  assert.ok(headerClock.indexOf("dateTime.date") < headerClock.indexOf("dateTime.time"));
   assert.match(doctorClient, /type QueueFilter = "all" \| "priority" \| "seen"/);
   assert.match(doctorClient, /\{ id: "all", label: "All" \}/);
   assert.match(doctorClient, /useState<QueueFilter>\("all"\)/);
@@ -240,15 +246,43 @@ test("keeps the doctor queue focused on all active, priority, and seen records",
   assert.doesNotMatch(doctorClient, /Gender: \$\{chartPatient\.pronouns\}/);
   assert.match(doctorClient, /Source note: \{sourceValue\}/);
   assert.doesNotMatch(doctorClient, /Source: “\{sourceValue\}”/);
-  assert.match(patientStore, /pronouns: "Female"/);
-  assert.match(patientStore, /pronouns: "Male"/);
-  assert.doesNotMatch(patientStore, /pronouns: "she\/her"|pronouns: "he\/him"/);
   assert.doesNotMatch(
     doctorClient,
     /Use the transcript to inspect phrasing|Based on \{patient\.completedFields\} captured fields|Source details available|Conversation trail|Latest source context|Review soon|Routine/,
   );
   assert.match(waitingSummaryRoute, /patient\.status === "ready"/);
   assert.doesNotMatch(waitingSummaryRoute, /still in progress/);
+});
+
+test("replaces the prior charts with a complete synthetic demo dataset", async () => {
+  const [patientStore, demoData] = await Promise.all([
+    readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/demo-patients.ts", import.meta.url), "utf8"),
+  ]);
+  const patientBlock = demoData.slice(
+    demoData.indexOf("export const DEMO_PATIENTS"),
+    demoData.indexOf("export const DEMO_FIELDS"),
+  );
+  const transcriptBlock = demoData.slice(demoData.indexOf("export const DEMO_TRANSCRIPTS"));
+
+  assert.equal((patientBlock.match(/id: "PT-/g) ?? []).length, 8);
+  assert.equal((patientBlock.match(/status: "ready"/g) ?? []).length, 6);
+  assert.equal((patientBlock.match(/status: "reviewed"/g) ?? []).length, 2);
+  assert.ok((transcriptBlock.match(/speaker: "(?:agent|patient)"/g) ?? []).length >= 80);
+  assert.match(demoData, /Nora Bennett/);
+  assert.match(demoData, /Owen Carter/);
+  assert.match(demoData, /DEMO_CLINICIAN_RECORDS/);
+  assert.match(demoData, /pronouns: "Female"/);
+  assert.match(demoData, /pronouns: "Male"/);
+  assert.doesNotMatch(demoData, /pronouns: "she\/her"|pronouns: "he\/him"/);
+  assert.doesNotMatch(demoData, /Maya Chen|Daniel Brooks|Aisha Patel|Luis Ramirez/);
+  assert.match(patientStore, /resetDemoDatasetIfNeeded/);
+  for (const table of ["clinician_records", "transcript_entries", "intake_fields", "patients"]) {
+    assert.match(patientStore, new RegExp(`DELETE FROM ${table}`));
+  }
+  assert.doesNotMatch(patientStore, /DELETE FROM app_settings/);
+  assert.match(patientStore, /demo_dataset_version/);
+  assert.match(patientStore, /statements\.slice\(index, index \+ 75\)/);
 });
 
 test("persists clinician records and isolates seen patients behind the Seen tab", async () => {

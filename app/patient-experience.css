@@ -41,10 +41,16 @@
 }
 
 .patient-brand,
+.patient-header-left,
 .patient-header-meta,
 .patient-header-meta time {
   display: flex;
   align-items: center;
+}
+
+.patient-header-left {
+  min-width: 0;
+  gap: 12px;
 }
 
 .patient-brand {
@@ -1266,6 +1272,10 @@ button.intake-field-row.is-editing {
 
   .patient-header-inner {
     gap: 10px;
+  }
+
+  .patient-header-left {
+    gap: 5px;
   }
 
   .patient-brand {
