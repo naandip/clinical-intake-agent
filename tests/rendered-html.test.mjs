@@ -206,7 +206,7 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
   assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY|TT_KEY/);
 });
 
-test("keeps the doctor workspace focused on ready and priority intakes", async () => {
+test("keeps the active doctor queue focused on ready and priority intakes", async () => {
   const [header, doctorClient, waitingSummaryRoute, styles] = await Promise.all([
     readFile(new URL("../components/AppHeader.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
@@ -215,7 +215,8 @@ test("keeps the doctor workspace focused on ready and priority intakes", async (
   ]);
 
   assert.doesNotMatch(header, /Switch view|Clinical queue/);
-  assert.match(doctorClient, /type QueueFilter = "ready" \| "priority"/);
+  assert.match(doctorClient, /type QueueFilter = "ready" \| "priority" \| "seen"/);
+  assert.match(doctorClient, /useState<QueueFilter>\("ready"\)/);
   assert.match(doctorClient, /item\.status === "ready"/);
   assert.doesNotMatch(doctorClient, /"all"|"in_progress"|In progress/);
   assert.match(doctorClient, /aria-expanded=\{waitingBriefExpanded\}/);
@@ -229,4 +230,45 @@ test("keeps the doctor workspace focused on ready and priority intakes", async (
   );
   assert.match(waitingSummaryRoute, /patient\.status === "ready"/);
   assert.doesNotMatch(waitingSummaryRoute, /still in progress/);
+});
+
+test("persists clinician records and isolates seen patients behind the Seen tab", async () => {
+  const [
+    doctorClient,
+    patientStore,
+    intakeTypes,
+    clinicalRecordRoute,
+    seenRoute,
+    schema,
+    migration,
+    styles,
+  ] = await Promise.all([
+    readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/intake.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/patients/[id]/clinical-record/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/patients/[id]/seen/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0002_ancient_robin_chapel.sql", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(doctorClient, /\{ id: "seen", label: "Seen" \}/);
+  assert.match(doctorClient, /if \(filter === "seen"\) return item\.status === "reviewed"/);
+  assert.match(doctorClient, /Clinician notes and prescription/);
+  assert.match(doctorClient, /Save clinical record/);
+  assert.match(doctorClient, /Move patient to Seen/);
+  assert.match(doctorClient, /\/clinical-record/);
+  assert.match(doctorClient, /\/seen/);
+  assert.match(clinicalRecordRoute, /saveClinicianRecord/);
+  assert.match(seenRoute, /movePatientToSeen/);
+  assert.match(patientStore, /status = 'reviewed'/);
+  assert.match(patientStore, /ON CONFLICT\(patient_id\) DO UPDATE SET/);
+  assert.match(intakeTypes, /clinicianNotes: string/);
+  assert.match(intakeTypes, /prescription: string/);
+  assert.match(intakeTypes, /seenAt: string \| null/);
+  assert.match(schema, /sqliteTable\("clinician_records"/);
+  assert.match(migration, /CREATE TABLE `clinician_records`/);
+  assert.match(styles, /\.clinical-record-card/);
+  assert.match(styles, /\.move-to-seen/);
 });

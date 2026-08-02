@@ -49,6 +49,14 @@ type TranscriptRow = {
   created_at: string;
 };
 
+type ClinicianRecordRow = {
+  patient_id: string;
+  clinician_notes: string;
+  prescription: string;
+  seen_at: string | null;
+  updated_at: string;
+};
+
 function getD1(): D1Database {
   const database = (env as unknown as { DB?: D1Database }).DB;
   if (!database) {
@@ -103,6 +111,14 @@ async function initializeDatabase() {
       speaker TEXT NOT NULL,
       text TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+    )`),
+    database.prepare(`CREATE TABLE IF NOT EXISTS clinician_records (
+      patient_id TEXT PRIMARY KEY,
+      clinician_notes TEXT NOT NULL DEFAULT '',
+      prescription TEXT NOT NULL DEFAULT '',
+      seen_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
     )`),
     database.prepare(`CREATE TABLE IF NOT EXISTS app_settings (
@@ -251,6 +267,13 @@ const DEMO_FIELDS: Record<string, Partial<Record<IntakeFieldKey, string>>> = {
   },
 };
 
+const DEMO_CLINICIAN_RECORDS: Record<string, { notes: string; prescription: string }> = {
+  "PT-1012": {
+    notes: "Symptoms remain stable and meal-related without reported alarm features. Discussed dietary triggers and return precautions.",
+    prescription: "Omeprazole 20 mg by mouth once daily before breakfast for 14 days.",
+  },
+};
+
 async function seedDemoData(database: D1Database) {
   const statements: D1PreparedStatement[] = [];
   for (const patient of DEMO_PATIENTS) {
@@ -297,6 +320,23 @@ async function seedDemoData(database: D1Database) {
           ),
       );
     }
+
+    const clinicianRecord = DEMO_CLINICIAN_RECORDS[patient.id];
+    if (clinicianRecord) {
+      statements.push(
+        database
+          .prepare(`INSERT OR IGNORE INTO clinician_records (
+            patient_id, clinician_notes, prescription, seen_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?)`)
+          .bind(
+            patient.id,
+            clinicianRecord.notes,
+            clinicianRecord.prescription,
+            patient.updated,
+            patient.updated,
+          ),
+      );
+    }
   }
 
   const transcriptSeed = [
@@ -321,7 +361,10 @@ async function seedDemoData(database: D1Database) {
   if (statements.length > 0) await database.batch(statements);
 }
 
-function mapPatient(row: PatientRow): Omit<Patient, "fields" | "transcript"> {
+function mapPatient(row: PatientRow): Omit<
+  Patient,
+  "fields" | "transcript" | "clinicianNotes" | "prescription" | "seenAt"
+> {
   return {
     id: row.id,
     displayName: row.display_name,
@@ -394,7 +437,7 @@ export async function getPatient(patientId: string): Promise<Patient | null> {
     .first<PatientRow>();
   if (!patient) return null;
 
-  const [fieldResult, transcriptResult] = await Promise.all([
+  const [fieldResult, transcriptResult, clinicianRecord] = await Promise.all([
     database
       .prepare("SELECT * FROM intake_fields WHERE patient_id = ? ORDER BY section, label")
       .bind(patientId)
@@ -403,10 +446,17 @@ export async function getPatient(patientId: string): Promise<Patient | null> {
       .prepare("SELECT * FROM transcript_entries WHERE patient_id = ? ORDER BY created_at, id")
       .bind(patientId)
       .all<TranscriptRow>(),
+    database
+      .prepare("SELECT * FROM clinician_records WHERE patient_id = ?")
+      .bind(patientId)
+      .first<ClinicianRecordRow>(),
   ]);
 
   return {
     ...mapPatient(patient),
+    clinicianNotes: clinicianRecord?.clinician_notes ?? "",
+    prescription: clinicianRecord?.prescription ?? "",
+    seenAt: clinicianRecord?.seen_at ?? null,
     fields: fieldResult.results.map(mapField),
     transcript: transcriptResult.results.map(mapTranscript),
   };
@@ -605,5 +655,91 @@ export async function completeIntake(
 
   const patient = await getPatient(patientId);
   if (!patient) throw new Error("Patient intake not found after completion.");
+  return patient;
+}
+
+function cleanClinicalText(value: string, maxLength: number) {
+  return String(value ?? "").trim().slice(0, maxLength);
+}
+
+export async function saveClinicianRecord(
+  patientId: string,
+  clinicianNotes: string,
+  prescription: string,
+): Promise<Patient> {
+  await ensureDatabase();
+  const database = getD1();
+  const existing = await database
+    .prepare("SELECT id FROM patients WHERE id = ?")
+    .bind(patientId)
+    .first<{ id: string }>();
+  if (!existing) throw new Error("Patient not found.");
+
+  await database.batch([
+    database
+      .prepare(`INSERT INTO clinician_records (
+        patient_id, clinician_notes, prescription, updated_at
+      ) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(patient_id) DO UPDATE SET
+        clinician_notes = excluded.clinician_notes,
+        prescription = excluded.prescription,
+        updated_at = CURRENT_TIMESTAMP`)
+      .bind(
+        patientId,
+        cleanClinicalText(clinicianNotes, 8000),
+        cleanClinicalText(prescription, 4000),
+      ),
+    database
+      .prepare("UPDATE patients SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(patientId),
+  ]);
+
+  const patient = await getPatient(patientId);
+  if (!patient) throw new Error("Patient not found after saving the clinical record.");
+  return patient;
+}
+
+export async function movePatientToSeen(
+  patientId: string,
+  clinicianNotes: string,
+  prescription: string,
+): Promise<Patient> {
+  await ensureDatabase();
+  const database = getD1();
+  const existing = await database
+    .prepare("SELECT id, status FROM patients WHERE id = ?")
+    .bind(patientId)
+    .first<{ id: string; status: Patient["status"] }>();
+  if (!existing) throw new Error("Patient not found.");
+  if (existing.status !== "ready") {
+    throw new Error("Only ready patients can be moved to Seen.");
+  }
+
+  await database.batch([
+    database
+      .prepare(`INSERT INTO clinician_records (
+        patient_id, clinician_notes, prescription, seen_at, updated_at
+      ) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      ON CONFLICT(patient_id) DO UPDATE SET
+        clinician_notes = excluded.clinician_notes,
+        prescription = excluded.prescription,
+        seen_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP`)
+      .bind(
+        patientId,
+        cleanClinicalText(clinicianNotes, 8000),
+        cleanClinicalText(prescription, 4000),
+      ),
+    database
+      .prepare(`UPDATE patients SET
+        status = 'reviewed',
+        version = version + 1,
+        updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?`)
+      .bind(patientId),
+  ]);
+
+  const patient = await getPatient(patientId);
+  if (!patient) throw new Error("Patient not found after moving it to Seen.");
   return patient;
 }

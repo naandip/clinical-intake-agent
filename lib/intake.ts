@@ -87,10 +87,16 @@ export type Patient = {
   startedAt: string;
   updatedAt: string;
   completedAt: string | null;
+  clinicianNotes: string;
+  prescription: string;
+  seenAt: string | null;
   fields: IntakeField[];
   transcript: TranscriptEntry[];
 };
 
-export type PatientListItem = Omit<Patient, "fields" | "transcript"> & {
+export type PatientListItem = Omit<
+  Patient,
+  "fields" | "transcript" | "clinicianNotes" | "prescription" | "seenAt"
+> & {
   lastTranscript: string | null;
 };

@@ -52,6 +52,16 @@ export const transcriptEntries = sqliteTable("transcript_entries", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const clinicianRecords = sqliteTable("clinician_records", {
+  patientId: text("patient_id")
+    .primaryKey()
+    .references(() => patients.id, { onDelete: "cascade" }),
+  clinicianNotes: text("clinician_notes").notNull().default(""),
+  prescription: text("prescription").notNull().default(""),
+  seenAt: text("seen_at"),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

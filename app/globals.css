@@ -1852,6 +1852,16 @@ input:focus-visible {
 
 .urgency-label.urgency-priority { color: #b64e3d; }
 
+.seen-label {
+  display: inline-flex;
+  padding: 3px 0;
+  align-items: center;
+  color: var(--teal-deep);
+  font-size: 10px;
+  font-weight: 710;
+  line-height: 1;
+}
+
 .patient-chevron {
   align-self: center;
   color: #adb6b3;
@@ -2253,6 +2263,160 @@ input:focus-visible {
   color: var(--ink);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.clinical-record-card {
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: #fafbf8;
+  grid-column: 1 / -1;
+}
+
+.clinical-record-heading {
+  display: flex;
+  margin-bottom: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.clinical-record-heading h3 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+
+.seen-record-badge {
+  display: inline-flex;
+  padding: 6px 9px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--teal-light);
+  color: var(--teal-deep);
+  font-size: 10px;
+  font-weight: 720;
+}
+
+.clinical-record-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 10px;
+}
+
+.clinical-record-field {
+  display: grid;
+  padding: 11px;
+  gap: 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: white;
+}
+
+.clinical-record-field > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.clinical-record-field > span svg {
+  color: var(--teal);
+}
+
+.clinical-record-field textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 10px 11px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: 0;
+  background: #fffefa;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.clinical-record-field textarea::placeholder {
+  color: #9fa9a6;
+}
+
+.clinical-record-field textarea:focus {
+  border-color: rgba(12, 118, 111, 0.45);
+  box-shadow: 0 0 0 3px rgba(12, 118, 111, 0.09);
+}
+
+.clinical-record-actions {
+  display: flex;
+  margin-top: 12px;
+  padding-top: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.clinical-record-message {
+  min-width: 0;
+  margin-right: auto;
+  color: var(--ink-faint);
+  font-size: 10px;
+}
+
+.clinical-record-message span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.clinical-record-message .is-error { color: #a34b3f; }
+.clinical-record-message .is-saved { color: var(--teal-deep); }
+
+.save-clinical-record,
+.move-to-seen {
+  display: inline-flex;
+  min-height: 39px;
+  padding: 0 13px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.save-clinical-record {
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--ink-soft);
+}
+
+.move-to-seen {
+  border: 1px solid var(--teal-deep);
+  background: var(--teal-deep);
+  color: white;
+  box-shadow: 0 8px 18px rgba(16, 72, 67, 0.14);
+}
+
+.save-clinical-record:hover:not(:disabled) {
+  border-color: rgba(12, 118, 111, 0.35);
+  color: var(--teal-deep);
+}
+
+.move-to-seen:hover:not(:disabled) {
+  background: #0d5d58;
+}
+
+.save-clinical-record:disabled,
+.move-to-seen:disabled {
+  cursor: default;
+  opacity: 0.48;
 }
 
 .history-layout,
@@ -2822,6 +2986,24 @@ input:focus-visible {
 
   .glance-grid {
     grid-template-columns: 1fr;
+  }
+
+  .clinical-record-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .clinical-record-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .clinical-record-message {
+    margin: 0 0 2px;
+  }
+
+  .save-clinical-record,
+  .move-to-seen {
+    width: 100%;
   }
 
   .history-intro,

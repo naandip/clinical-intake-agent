@@ -11,6 +11,7 @@ import {
   CircleUserRound,
   ClipboardCheck,
   Clock3,
+  FileText,
   Filter,
   HeartPulse,
   History,
@@ -19,6 +20,7 @@ import {
   Pill,
   Radio,
   RefreshCw,
+  Save,
   Search,
   Settings2,
   ShieldCheck,
@@ -38,7 +40,7 @@ import {
 } from "@/lib/intake";
 import type { VoiceProvider } from "@/lib/voice-provider";
 
-type QueueFilter = "ready" | "priority";
+type QueueFilter = "ready" | "priority" | "seen";
 type ChartTab = "overview" | "history" | "transcript";
 type WaitingRoomBrief = {
   summary: string;
@@ -51,6 +53,21 @@ async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { cache: "no-store" });
   const body = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(body.error || "The patient record could not be loaded.");
+  return body;
+}
+
+async function sendJson<T>(
+  url: string,
+  method: "PATCH" | "POST",
+  payload: Record<string, string>,
+): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = (await response.json()) as T & { error?: string };
+  if (!response.ok) throw new Error(body.error || "The clinical record could not be saved.");
   return body;
 }
 
@@ -91,7 +108,14 @@ function fieldMap(fields: IntakeField[]) {
 const filterLabels: Array<{ id: QueueFilter; label: string }> = [
   { id: "ready", label: "Ready" },
   { id: "priority", label: "Priority" },
+  { id: "seen", label: "Seen" },
 ];
+
+function matchesQueueFilter(item: PatientListItem, filter: QueueFilter) {
+  if (filter === "seen") return item.status === "reviewed";
+  if (item.status !== "ready") return false;
+  return filter === "ready" || item.urgency === "priority";
+}
 
 export function DoctorWorkspace() {
   const [patients, setPatients] = useState<PatientListItem[]>([]);
@@ -141,12 +165,14 @@ export function DoctorWorkspace() {
     if (!silent) setLoadingList(true);
     try {
       const result = await getJson<{ patients: PatientListItem[] }>("/api/patients");
-      const readyPatients = result.patients.filter((item) => item.status === "ready");
-      setPatients(readyPatients);
+      const doctorPatients = result.patients.filter(
+        (item) => item.status === "ready" || item.status === "reviewed",
+      );
+      setPatients(doctorPatients);
       setSelectedId((current) => (
-        readyPatients.some((item) => item.id === current)
+        doctorPatients.some((item) => item.id === current && matchesQueueFilter(item, filter))
           ? current
-          : readyPatients[0]?.id || ""
+          : doctorPatients.find((item) => matchesQueueFilter(item, filter))?.id || ""
       ));
       setLastRefresh(new Date());
       setError("");
@@ -155,7 +181,7 @@ export function DoctorWorkspace() {
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [filter]);
 
   const loadWaitingBrief = useCallback(async () => {
     setLoadingWaitingBrief(true);
@@ -227,7 +253,7 @@ export function DoctorWorkspace() {
   const filteredPatients = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return patients.filter((item) => {
-      const matchesFilter = filter === "ready" || item.urgency === "priority";
+      const matchesFilter = matchesQueueFilter(item, filter);
       const matchesQuery = !needle || [
         item.displayName,
         item.primaryConcern,
@@ -239,8 +265,11 @@ export function DoctorWorkspace() {
   }, [filter, patients, query]);
 
   const counts = useMemo(() => ({
-    ready: patients.length,
-    priority: patients.filter((item) => item.urgency === "priority").length,
+    ready: patients.filter((item) => item.status === "ready").length,
+    priority: patients.filter(
+      (item) => item.status === "ready" && item.urgency === "priority",
+    ).length,
+    seen: patients.filter((item) => item.status === "reviewed").length,
   }), [patients]);
 
   const chartPatient = patient?.id === selectedId ? patient : null;
@@ -260,6 +289,31 @@ export function DoctorWorkspace() {
     void loadList(true);
     if (selectedId) void loadPatient(selectedId, true);
   }, [loadList, loadPatient, selectedId]);
+
+  const selectQueueFilter = useCallback((nextFilter: QueueFilter) => {
+    setFilter(nextFilter);
+    setQuery("");
+    setTab("overview");
+    setSelectedId(
+      patients.find((item) => matchesQueueFilter(item, nextFilter))?.id || "",
+    );
+  }, [patients]);
+
+  const handlePatientMovedToSeen = useCallback((seenPatient: Patient) => {
+    const nextReadyPatient = patients.find(
+      (item) => item.id !== seenPatient.id && item.status === "ready",
+    );
+    setPatients((current) => current.map((item) => (
+      item.id === seenPatient.id
+        ? { ...item, status: "reviewed", updatedAt: seenPatient.updatedAt }
+        : item
+    )));
+    setPatient(null);
+    setFilter("ready");
+    setSelectedId(nextReadyPatient?.id || "");
+    setTab("overview");
+    void loadWaitingBrief();
+  }, [loadWaitingBrief, patients]);
 
   const saveVoiceSettings = useCallback(async () => {
     setSavingSettings(true);
@@ -445,7 +499,7 @@ export function DoctorWorkspace() {
           <div className="queue-header">
             <div className="queue-title">
               <div><UsersRound size={19} /><h2>Patient queue</h2></div>
-              <span>{patients.length}</span>
+              <span>{filteredPatients.length}</span>
             </div>
             <label className="search-box">
               <Search size={17} />
@@ -462,7 +516,7 @@ export function DoctorWorkspace() {
                   type="button"
                   key={item.id}
                   className={filter === item.id ? "active" : ""}
-                  onClick={() => setFilter(item.id)}
+                  onClick={() => selectQueueFilter(item.id)}
                 >
                   {item.label}<span>{counts[item.id]}</span>
                 </button>
@@ -474,13 +528,17 @@ export function DoctorWorkspace() {
             {loadingList && patients.length === 0 ? (
               <div className="queue-loading"><LoaderCircle className="spin" size={22} /> Loading the queue…</div>
             ) : filteredPatients.length === 0 ? (
-              <div className="empty-queue"><Filter size={22} /><p>No ready patients match this view.</p></div>
+              <div className="empty-queue">
+                <Filter size={22} />
+                <p>{filter === "seen" ? "No seen records match this view." : "No ready patients match this view."}</p>
+              </div>
             ) : filteredPatients.map((item) => (
               <button
                 type="button"
                 className={`patient-row ${selectedId === item.id ? "selected" : ""}`}
                 key={item.id}
                 onClick={() => {
+                  setLoadingPatient(true);
                   setSelectedId(item.id);
                   setTab("overview");
                 }}
@@ -493,7 +551,9 @@ export function DoctorWorkspace() {
                   </span>
                   <span className="patient-concern">{item.primaryConcern}</span>
                   <span className="patient-row-meta">
-                    {item.urgency === "priority" && (
+                    {item.status === "reviewed" ? (
+                      <span className="seen-label">Seen</span>
+                    ) : item.urgency === "priority" && (
                       <span className="urgency-label urgency-priority">Priority</span>
                     )}
                     <span>{item.completedFields}/{item.totalFields} fields</span>
@@ -504,7 +564,8 @@ export function DoctorWorkspace() {
             ))}
           </div>
           <div className="queue-footer">
-            <span className="live-dot" /> Live queue
+            {filter === "seen" ? <Check size={13} /> : <span className="live-dot" />}
+            {filter === "seen" ? "Seen records" : "Live queue"}
             <small>{lastRefresh ? `Updated ${lastRefresh.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Connecting…"}</small>
           </div>
         </aside>
@@ -553,7 +614,13 @@ export function DoctorWorkspace() {
               <div className="chart-content">
                 {loadingPatient && <div className="chart-refreshing"><LoaderCircle className="spin" size={14} /> Updating</div>}
                 {tab === "overview" && (
-                  <OverviewTab patient={chartPatient} values={values} />
+                  <OverviewTab
+                    key={chartPatient.id}
+                    patient={chartPatient}
+                    values={values}
+                    onPatientUpdated={setPatient}
+                    onPatientMovedToSeen={handlePatientMovedToSeen}
+                  />
                 )}
                 {tab === "history" && (
                   <HistoryTab groups={historyGroups} />
@@ -571,7 +638,23 @@ export function DoctorWorkspace() {
   );
 }
 
-function OverviewTab({ patient, values }: { patient: Patient; values: Map<IntakeFieldKey, IntakeField> }) {
+function OverviewTab({
+  patient,
+  values,
+  onPatientUpdated,
+  onPatientMovedToSeen,
+}: {
+  patient: Patient;
+  values: Map<IntakeFieldKey, IntakeField>;
+  onPatientUpdated: (patient: Patient) => void;
+  onPatientMovedToSeen: (patient: Patient) => void;
+}) {
+  const [clinicianNotes, setClinicianNotes] = useState(patient.clinicianNotes);
+  const [prescription, setPrescription] = useState(patient.prescription);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [movingToSeen, setMovingToSeen] = useState(false);
+  const [recordSaved, setRecordSaved] = useState(false);
+  const [recordError, setRecordError] = useState("");
   const highlightKeys: Array<{ key: IntakeFieldKey; icon: typeof Activity }> = [
     { key: "symptom_onset", icon: CalendarDays },
     { key: "severity", icon: HeartPulse },
@@ -579,6 +662,50 @@ function OverviewTab({ patient, values }: { patient: Patient; values: Map<Intake
     { key: "medications", icon: Pill },
     { key: "allergies", icon: ShieldCheck },
   ];
+  const recordChanged =
+    clinicianNotes.trim() !== patient.clinicianNotes ||
+    prescription.trim() !== patient.prescription;
+
+  const saveClinicalRecord = useCallback(async () => {
+    setSavingRecord(true);
+    setRecordError("");
+    setRecordSaved(false);
+    try {
+      const result = await sendJson<{ patient: Patient }>(
+        `/api/patients/${encodeURIComponent(patient.id)}/clinical-record`,
+        "PATCH",
+        { clinicianNotes, prescription },
+      );
+      onPatientUpdated(result.patient);
+      setRecordSaved(true);
+    } catch (saveError) {
+      setRecordError(
+        saveError instanceof Error ? saveError.message : "The clinical record could not be saved.",
+      );
+    } finally {
+      setSavingRecord(false);
+    }
+  }, [clinicianNotes, onPatientUpdated, patient.id, prescription]);
+
+  const moveToSeen = useCallback(async () => {
+    setMovingToSeen(true);
+    setRecordError("");
+    setRecordSaved(false);
+    try {
+      const result = await sendJson<{ patient: Patient }>(
+        `/api/patients/${encodeURIComponent(patient.id)}/seen`,
+        "POST",
+        { clinicianNotes, prescription },
+      );
+      onPatientMovedToSeen(result.patient);
+    } catch (moveError) {
+      setRecordError(
+        moveError instanceof Error ? moveError.message : "The patient could not be moved to Seen.",
+      );
+    } finally {
+      setMovingToSeen(false);
+    }
+  }, [clinicianNotes, onPatientMovedToSeen, patient.id, prescription]);
 
   return (
     <div className="overview-layout">
@@ -614,6 +741,82 @@ function OverviewTab({ patient, values }: { patient: Patient; values: Map<Intake
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="clinical-record-card">
+        <div className="clinical-record-heading">
+          <div>
+            <span className="section-label">Clinical record</span>
+            <h3>Clinician notes and prescription</h3>
+          </div>
+          {patient.status === "reviewed" && (
+            <span className="seen-record-badge"><Check size={13} /> Seen{patient.seenAt ? ` ${shortTime(patient.seenAt)}` : ""}</span>
+          )}
+        </div>
+
+        <div className="clinical-record-grid">
+          <label className="clinical-record-field">
+            <span><FileText size={16} /> Clinician notes</span>
+            <textarea
+              value={clinicianNotes}
+              onChange={(event) => {
+                setClinicianNotes(event.target.value);
+                setRecordSaved(false);
+                setRecordError("");
+              }}
+              maxLength={8000}
+              placeholder="Add assessment notes, follow-up details, or care instructions…"
+            />
+          </label>
+
+          <label className="clinical-record-field">
+            <span><Pill size={16} /> Prescription</span>
+            <textarea
+              value={prescription}
+              onChange={(event) => {
+                setPrescription(event.target.value);
+                setRecordSaved(false);
+                setRecordError("");
+              }}
+              maxLength={4000}
+              placeholder="Add medication, dose, route, frequency, and duration…"
+            />
+          </label>
+        </div>
+
+        <div className="clinical-record-actions">
+          <div className="clinical-record-message" aria-live="polite">
+            {recordError ? (
+              <span className="is-error"><AlertCircle size={14} /> {recordError}</span>
+            ) : recordSaved ? (
+              <span className="is-saved"><Check size={14} /> Clinical record saved</span>
+            ) : patient.status === "reviewed" ? (
+              <span>This record is stored under Seen.</span>
+            ) : (
+              <span>Save your work now or move the completed record to Seen.</span>
+            )}
+          </div>
+          <button
+            className="save-clinical-record"
+            type="button"
+            onClick={() => void saveClinicalRecord()}
+            disabled={savingRecord || movingToSeen || !recordChanged}
+          >
+            {savingRecord ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />}
+            {savingRecord ? "Saving…" : "Save clinical record"}
+          </button>
+          {patient.status !== "reviewed" && (
+            <button
+              className="move-to-seen"
+              type="button"
+              onClick={() => void moveToSeen()}
+              disabled={savingRecord || movingToSeen}
+            >
+              {movingToSeen ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}
+              {movingToSeen ? "Moving…" : "Move patient to Seen"}
+            </button>
+          )}
         </div>
       </section>
 

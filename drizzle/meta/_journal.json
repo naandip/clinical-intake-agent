@@ -15,6 +15,13 @@
       "when": 1785618901512,
       "tag": "0001_dry_ogun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1785631475420,
+      "tag": "0002_ancient_robin_chapel",
+      "breakpoints": true
     }
   ]
 }
