@@ -210,8 +210,9 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
 });
 
 test("keeps the doctor queue focused on all active, priority, and seen records", async () => {
-  const [header, doctorClient, patientStore, waitingSummaryRoute, styles] = await Promise.all([
+  const [header, headerClock, doctorClient, patientStore, waitingSummaryRoute, styles] = await Promise.all([
     readFile(new URL("../components/AppHeader.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/DoctorHeaderClock.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
     readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
@@ -222,6 +223,10 @@ test("keeps the doctor queue focused on all active, priority, and seen records",
   assert.match(header, /Doctor view/);
   assert.match(header, /href="\/"/);
   assert.match(header, /Switch to patient intake/);
+  assert.match(header, /DoctorHeaderClock/);
+  assert.match(headerClock, /Intl\.DateTimeFormat/);
+  assert.match(headerClock, /America\/Los_Angeles/);
+  assert.match(headerClock, /timeZoneName: "short"/);
   assert.match(doctorClient, /type QueueFilter = "all" \| "priority" \| "seen"/);
   assert.match(doctorClient, /\{ id: "all", label: "All" \}/);
   assert.match(doctorClient, /useState<QueueFilter>\("all"\)/);

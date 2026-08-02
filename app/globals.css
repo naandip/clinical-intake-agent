@@ -160,6 +160,23 @@ input:focus-visible {
   gap: 8px;
 }
 
+.doctor-header-time {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.doctor-header-time strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-weight: 710;
+}
+
 .view-switch-link {
   display: inline-flex;
   min-height: 38px;
@@ -198,6 +215,18 @@ input:focus-visible {
 .header-link:hover {
   background: rgba(255, 255, 255, 0.7);
   color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .doctor-header-time > span {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .doctor-header-time {
+    display: none;
+  }
 }
 
 .landing-page {

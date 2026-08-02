@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Activity, ArrowRightLeft } from "lucide-react";
+import { DoctorHeaderClock } from "@/components/DoctorHeaderClock";
 
 export function AppHeader({ minimal = false, voiceEngineHost = false }: { minimal?: boolean; voiceEngineHost?: boolean }) {
   return (
@@ -12,6 +13,7 @@ export function AppHeader({ minimal = false, voiceEngineHost = false }: { minima
         </Link>
         {!minimal && (
           <div className="header-nav" aria-label="Doctor controls">
+            <DoctorHeaderClock />
             {voiceEngineHost && <div id="doctor-voice-engine-control" />}
             <Link
               href="/"
