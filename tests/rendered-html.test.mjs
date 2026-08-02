@@ -19,12 +19,13 @@ test("uses the patient intake as the primary entry point", async () => {
 });
 
 test("defines both application views and keeps the OpenAI key server-side", async () => {
-  const [patientPage, doctorPage, patientClient, doctorClient, tokenRoute] = await Promise.all([
+  const [patientPage, doctorPage, patientClient, doctorClient, tokenRoute, sharedSession] = await Promise.all([
     readFile(new URL("../app/patient/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/doctor/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
   ]);
   assert.match(patientPage, /PatientIntake/);
   assert.match(doctorPage, /DoctorWorkspace/);
@@ -68,10 +69,17 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
   assert.match(tokenRoute, /OPENAI_KEY/);
   assert.match(tokenRoute, /Format spoken numbers as digits/);
   assert.match(tokenRoute, /output_modalities: textMode \? \["text"\] : \["audio"\]/);
-  assert.match(tokenRoute, /ask the next specific question directly/);
-  assert.match(tokenRoute, /Make tool calls silently/);
+  assert.match(sharedSession, /ask the next specific question directly/);
+  assert.match(sharedSession, /Make tool calls silently/);
+  assert.match(sharedSession, /Never repeat or immediately rephrase the same question/);
   assert.match(patientClient, /response\.output_text\.delta/);
   assert.match(patientClient, /output_audio_buffer\.started/);
+  assert.match(patientClient, /session\.created/);
+  assert.match(patientClient, /OPENING_FALLBACK_MS/);
+  assert.match(patientClient, /openingTurnRef/);
+  assert.match(patientClient, /track\.enabled = false/);
+  assert.match(patientClient, /releaseOpeningMicrophone/);
+  assert.match(patientClient, /Say only: "Hi, I'm Ditto\. What's your full name\?"/);
   assert.match(patientClient, /Voice audio is not saved/);
 
   await assert.rejects(access(new URL("../app/_sites-preview", import.meta.url)));
@@ -80,16 +88,17 @@ test("defines both application views and keeps the OpenAI key server-side", asyn
 });
 
 test("defines structured note-taking and clinician completion tools", async () => {
-  const [tokenRoute, patientClient, clinicianClient, transcriptRoute, patientStore] = await Promise.all([
+  const [tokenRoute, sharedSession, patientClient, clinicianClient, transcriptRoute, patientStore] = await Promise.all([
     readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/PatientIntake.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/patients/[id]/transcript/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
   ]);
 
-  assert.match(tokenRoute, /patch_intake/);
-  assert.match(tokenRoute, /complete_intake/);
+  assert.match(sharedSession, /patch_intake/);
+  assert.match(sharedSession, /complete_intake/);
   assert.match(tokenRoute, /type: "server_vad"/);
   assert.match(tokenRoute, /threshold: 0\.35/);
   assert.match(tokenRoute, /prefix_padding_ms: 600/);
@@ -102,6 +111,9 @@ test("defines structured note-taking and clinician completion tools", async () =
   assert.doesNotMatch(tokenRoute, /RESPONSE_HANDOFF_DELAY_MS/);
   assert.match(patientClient, /response\.function_call_arguments\.done/);
   assert.match(patientClient, /function_call_output/);
+  assert.match(patientClient, /COMPLETION_RESPONSE_INSTRUCTIONS/);
+  assert.match(patientClient, /type === "output_audio_buffer\.stopped"/);
+  assert.match(patientClient, /COMPLETION_AUDIO_FALLBACK_MS/);
   assert.match(clinicianClient, /Full history/);
   assert.match(clinicianClient, /Transcript/);
   assert.match(clinicianClient, /Suggested routing/);
@@ -111,9 +123,9 @@ test("defines structured note-taking and clinician completion tools", async () =
 });
 
 test("keeps a small required intake core and enforces it before completion", async () => {
-  const [intake, tokenRoute, completeRoute] = await Promise.all([
+  const [intake, sharedSession, completeRoute] = await Promise.all([
     readFile(new URL("../lib/intake.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/realtime/token/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/realtime-intake.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/patients/[id]/complete/route.ts", import.meta.url), "utf8"),
   ]);
 
@@ -121,12 +133,12 @@ test("keeps a small required intake core and enforces it before completion", asy
     assert.match(intake, new RegExp(`"${field}"`));
   }
   assert.match(intake, /patientLabel: "Gender"/);
-  assert.match(tokenRoute, /Start the required core in this order: full name, date of birth, gender, reason for visit, current medications, then allergies/);
-  assert.match(tokenRoute, /all six required core details/);
-  assert.match(tokenRoute, /Treat every saved answer as known and confirmed/);
-  assert.match(tokenRoute, /do not restart the questionnaire/);
-  assert.match(tokenRoute, /Begin with one warm sentence, then ask for the patient's full name/);
-  assert.match(tokenRoute, /remaining fields only when they are relevant/);
+  assert.match(sharedSession, /Start the required core in this order: full name, date of birth, gender, reason for visit, current medications, then allergies/);
+  assert.match(sharedSession, /all six required core details/);
+  assert.match(sharedSession, /Treat every saved answer as known and confirmed/);
+  assert.match(sharedSession, /do not restart the questionnaire/);
+  assert.match(sharedSession, /app will cue the opening turn and the first question/);
+  assert.match(sharedSession, /remaining fields only when they are relevant/);
   assert.match(completeRoute, /getMissingRequiredIntakeFields/);
   assert.match(completeRoute, /status: 409/);
 });
@@ -171,10 +183,14 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
   assert.match(patientClient, /\/api\/inworld\/session/);
   assert.match(patientClient, /session\.update/);
   assert.match(patientClient, /waitForIceGathering/);
+  assert.match(patientClient, /showSubmittedNotice/);
+  assert.match(patientClient, /<strong>Submitted<\/strong>/);
+  assert.match(patientClient, /SUBMITTED_NOTICE_MS/);
   assert.match(inworldRoute, /auth\/v1\/tokens\/token:generate/);
   assert.match(inworldRoute, /v1\/realtime\/ice-servers/);
   assert.match(inworldRoute, /INWORLD_API_KEY/);
   assert.match(sharedSession, /all six required core details/);
+  assert.match(styles, /\.submitted-notice/);
   assert.match(waitingSummaryRoute, /console\.tenstorrent\.com\/v1\/chat\/completions/);
   assert.match(waitingSummaryRoute, /Qwen\/Qwen3-32B/);
   assert.match(waitingSummaryRoute, /TT_KEY/);

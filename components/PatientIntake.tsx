@@ -74,6 +74,13 @@ type RealtimeSessionBootstrap = {
   session?: Record<string, unknown>;
 };
 
+const OPENING_FALLBACK_MS = 1_200;
+const OPENING_AUDIO_FALLBACK_MS = 1_800;
+const COMPLETION_AUDIO_FALLBACK_MS = 1_800;
+const SUBMITTED_NOTICE_MS = 4_500;
+const COMPLETION_RESPONSE_INSTRUCTIONS =
+  'Say exactly one short closing sentence: "Your intake is ready for review. When everything looks right, select Submit intake." Do not ask a question or add anything else.';
+
 const phaseCopy: Record<AuraPhase, { label: string; detail: string }> = {
   connecting: { label: "Getting things ready", detail: "This should only take a moment" },
   listening: { label: "Your turn", detail: "Go ahead when you’re ready" },
@@ -311,6 +318,7 @@ export function PatientIntake() {
   const [transcriptSaving, setTranscriptSaving] = useState(false);
   const [finishingIntake, setFinishingIntake] = useState(false);
   const [sessionPaused, setSessionPaused] = useState(false);
+  const [showSubmittedNotice, setShowSubmittedNotice] = useState(false);
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
@@ -343,6 +351,14 @@ export function PatientIntake() {
   const sessionPausedRef = useRef(false);
   const responseNeededAfterPauseRef = useRef(false);
   const micMutedBeforePauseRef = useRef(false);
+  const activeProviderRef = useRef<VoiceProvider>("openai");
+  const openingFallbackTimerRef = useRef<number | null>(null);
+  const completionAudioFallbackTimerRef = useRef<number | null>(null);
+  const submittedNoticeTimerRef = useRef<number | null>(null);
+  const openingReleaseFallbackTimerRef = useRef<number | null>(null);
+  const openingTurnRef = useRef(false);
+  const micMutedRef = useRef(false);
+  const responseInProgressRef = useRef(false);
 
   const sendEvent = useCallback((event: Record<string, unknown>) => {
     const channel = channelRef.current;
@@ -375,6 +391,20 @@ export function PatientIntake() {
     analyser.connect(silentGainRef.current);
     audioSourcesRef.current.push(source);
     target.current = analyser;
+  }, []);
+
+  const releaseOpeningMicrophone = useCallback(() => {
+    if (!openingTurnRef.current) return;
+    openingTurnRef.current = false;
+    if (openingReleaseFallbackTimerRef.current !== null) {
+      window.clearTimeout(openingReleaseFallbackTimerRef.current);
+      openingReleaseFallbackTimerRef.current = null;
+    }
+    if (!sessionPausedRef.current && !micMutedRef.current) {
+      streamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = true;
+      });
+    }
   }, []);
 
   const addTurn = useCallback((speaker: Speaker, text: string, id: string, entryId: string) => {
@@ -423,7 +453,11 @@ export function PatientIntake() {
       });
   }, [addTurn]);
 
-  const replyToTool = useCallback((callId: string, output: Record<string, unknown>) => {
+  const replyToTool = useCallback((
+    callId: string,
+    output: Record<string, unknown>,
+    responseInstructions?: string,
+  ) => {
     sendEvent({
       type: "conversation.item.create",
       item: {
@@ -432,7 +466,9 @@ export function PatientIntake() {
         output: JSON.stringify(output),
       },
     });
-    sendEvent({ type: "response.create" });
+    sendEvent(responseInstructions
+      ? { type: "response.create", response: { instructions: responseInstructions } }
+      : { type: "response.create" });
   }, [sendEvent]);
 
   const handleToolCall = useCallback(async (
@@ -499,7 +535,11 @@ export function PatientIntake() {
         if (!result.patient) throw new Error("The completed patient record was missing.");
         completedRef.current = true;
         setPatient(result.patient);
-        replyToTool(callId, { ok: true, intake_status: "ready_for_clinician" });
+        replyToTool(
+          callId,
+          { ok: true, intake_status: "ready_for_clinician" },
+          COMPLETION_RESPONSE_INSTRUCTIONS,
+        );
         return;
       }
 
@@ -518,7 +558,14 @@ export function PatientIntake() {
       (item) => item.type === "function_call",
     );
 
-    if (type === "session.updated") startConversationRef.current();
+    if (type === "response.done") responseInProgressRef.current = false;
+
+    if (
+      (type === "session.created" && activeProviderRef.current === "openai")
+      || (type === "session.updated" && activeProviderRef.current === "inworld")
+    ) {
+      startConversationRef.current();
+    }
 
     if (type === "response.done" && Array.isArray(responseOutput)) {
       for (const item of responseOutput) {
@@ -571,7 +618,9 @@ export function PatientIntake() {
       agentCaptionRef.current?.replace(text);
       recordTranscript("agent", text, event.item_id || event.response_id || "");
       setCaptionFinalized((current) => ({ ...current, agent: true }));
-      setPhase(completedRef.current ? "complete" : "listening");
+      if (sessionMode === "text") {
+        setPhase(completedRef.current ? "complete" : "listening");
+      }
     } else if (
       type === "response.output_audio_transcript.delta" ||
       type === "response.audio_transcript.delta"
@@ -608,6 +657,7 @@ export function PatientIntake() {
         pendingAgentTranscriptRef.current = null;
       }
     } else if (type === "response.created") {
+      responseInProgressRef.current = true;
       setActiveSpeaker("agent");
       agentCaptionRef.current?.clear();
       pendingAgentTranscriptRef.current = null;
@@ -620,6 +670,14 @@ export function PatientIntake() {
       setCaptionFinalized((current) => ({ ...current, agent: true }));
       setPhase("thinking");
     } else if (type === "output_audio_buffer.started") {
+      if (openingReleaseFallbackTimerRef.current !== null) {
+        window.clearTimeout(openingReleaseFallbackTimerRef.current);
+        openingReleaseFallbackTimerRef.current = null;
+      }
+      if (completionAudioFallbackTimerRef.current !== null) {
+        window.clearTimeout(completionAudioFallbackTimerRef.current);
+        completionAudioFallbackTimerRef.current = null;
+      }
       agentAudioStateRef.current = "playing";
       setActiveSpeaker("agent");
       agentCaptionRef.current?.clear();
@@ -629,6 +687,11 @@ export function PatientIntake() {
       setCaptionFinalized((current) => ({ ...current, agent: false }));
       setPhase("speaking");
     } else if (type === "output_audio_buffer.stopped" || type === "output_audio_buffer.cleared") {
+      releaseOpeningMicrophone();
+      if (completionAudioFallbackTimerRef.current !== null) {
+        window.clearTimeout(completionAudioFallbackTimerRef.current);
+        completionAudioFallbackTimerRef.current = null;
+      }
       agentAudioStateRef.current = "stopped";
       const pendingTranscript = pendingAgentTranscriptRef.current;
       if (pendingTranscript?.text.trim() && agentTranscriptFinalRef.current) {
@@ -645,10 +708,32 @@ export function PatientIntake() {
         }, 500);
       }
       setCaptionFinalized((current) => ({ ...current, agent: true }));
-      setPhase(completedRef.current ? "complete" : "listening");
+      if (type === "output_audio_buffer.stopped") {
+        setPhase(completedRef.current ? "complete" : "listening");
+      } else {
+        setPhase(completedRef.current ? "thinking" : "listening");
+      }
     } else if (type === "response.done" && !responseHasTool) {
-      if (completedRef.current) setPhase("complete");
-      else if (sessionMode === "text") setPhase("listening");
+      if (openingTurnRef.current && agentAudioStateRef.current === "waiting") {
+        openingReleaseFallbackTimerRef.current = window.setTimeout(
+          releaseOpeningMicrophone,
+          OPENING_AUDIO_FALLBACK_MS,
+        );
+      }
+      if (completedRef.current && sessionMode === "text") {
+        setPhase("complete");
+      } else if (completedRef.current && agentAudioStateRef.current === "stopped") {
+        setPhase("complete");
+      } else if (completedRef.current && agentAudioStateRef.current === "waiting") {
+        completionAudioFallbackTimerRef.current = window.setTimeout(() => {
+          if (completedRef.current && agentAudioStateRef.current === "waiting") {
+            setPhase("complete");
+          }
+          completionAudioFallbackTimerRef.current = null;
+        }, COMPLETION_AUDIO_FALLBACK_MS);
+      } else if (sessionMode === "text") {
+        setPhase("listening");
+      }
     } else if (type === "response.function_call_arguments.done") {
       void handleToolCall(event.call_id || "", event.name || "", event.arguments || "{}");
     } else if (type === "response.output_item.done" && event.item?.type === "function_call") {
@@ -663,6 +748,7 @@ export function PatientIntake() {
   }, [
     handleToolCall,
     recordTranscript,
+    releaseOpeningMicrophone,
     sendEvent,
     sessionMode,
   ]);
@@ -694,10 +780,29 @@ export function PatientIntake() {
       window.clearTimeout(agentTranscriptFallbackTimerRef.current);
       agentTranscriptFallbackTimerRef.current = null;
     }
+    if (openingFallbackTimerRef.current !== null) {
+      window.clearTimeout(openingFallbackTimerRef.current);
+      openingFallbackTimerRef.current = null;
+    }
+    if (completionAudioFallbackTimerRef.current !== null) {
+      window.clearTimeout(completionAudioFallbackTimerRef.current);
+      completionAudioFallbackTimerRef.current = null;
+    }
+    if (openingReleaseFallbackTimerRef.current !== null) {
+      window.clearTimeout(openingReleaseFallbackTimerRef.current);
+      openingReleaseFallbackTimerRef.current = null;
+    }
+    openingTurnRef.current = false;
+    responseInProgressRef.current = false;
     startConversationRef.current = () => undefined;
   }, []);
 
-  useEffect(() => () => closeConnections(), [closeConnections]);
+  useEffect(() => () => {
+    closeConnections();
+    if (submittedNoticeTimerRef.current !== null) {
+      window.clearTimeout(submittedNoticeTimerRef.current);
+    }
+  }, [closeConnections]);
 
   useEffect(() => {
     if (phase === "complete") closeConnections();
@@ -709,6 +814,11 @@ export function PatientIntake() {
   ) => {
     closeConnections();
     setError("");
+    setShowSubmittedNotice(false);
+    if (submittedNoticeTimerRef.current !== null) {
+      window.clearTimeout(submittedNoticeTimerRef.current);
+      submittedNoticeTimerRef.current = null;
+    }
     if (!resumePatient) setTurns([]);
     setShowTranscriptHistory(false);
     setSessionMode(mode);
@@ -724,6 +834,7 @@ export function PatientIntake() {
     setFinishingIntake(false);
     setCaptionFinalized({ patient: true, agent: true });
     setMicMuted(mode === "text");
+    micMutedRef.current = mode === "text";
     setActiveSpeaker("agent");
     patientCaptionRef.current?.clear();
     agentCaptionRef.current?.clear();
@@ -737,6 +848,8 @@ export function PatientIntake() {
     pendingAgentTranscriptRef.current = null;
     agentAudioStateRef.current = "waiting";
     agentTranscriptFinalRef.current = false;
+    openingTurnRef.current = mode === "voice";
+    responseInProgressRef.current = false;
     if (agentTranscriptFallbackTimerRef.current !== null) {
       window.clearTimeout(agentTranscriptFallbackTimerRef.current);
       agentTranscriptFallbackTimerRef.current = null;
@@ -747,6 +860,9 @@ export function PatientIntake() {
       if (mode === "voice") {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        stream.getAudioTracks().forEach((track) => {
+          track.enabled = false;
         });
         streamRef.current = stream;
         await attachAnalyser(stream, inputAnalyserRef);
@@ -770,6 +886,7 @@ export function PatientIntake() {
         const settings = await responseJson<{ provider: VoiceProvider }>(settingsResponse);
         selectedProvider = settings.provider;
       }
+      activeProviderRef.current = selectedProvider;
 
       if (selectedProvider === "inworld") {
         const tokenResponse = await fetch("/api/inworld/session", {
@@ -830,6 +947,10 @@ export function PatientIntake() {
       const beginConversation = () => {
         if (conversationStarted) return;
         conversationStarted = true;
+        if (openingFallbackTimerRef.current !== null) {
+          window.clearTimeout(openingFallbackTimerRef.current);
+          openingFallbackTimerRef.current = null;
+        }
         setPhase("thinking");
         const capturedContext = resumePatient?.fields
           .filter((field) => field.value.trim())
@@ -841,8 +962,8 @@ export function PatientIntake() {
           ))
           : [];
         const openingMessage = resumePatient
-          ? `The patient is resuming this intake and will answer by ${mode === "text" ? "editing the form" : "voice or editing the form"}. Already captured: ${capturedContext || "nothing yet"}. Do not ask for captured details again. ${missingRequired.length ? "Briefly welcome them back, then ask for the next missing required detail." : "Briefly welcome them back and ask what they want to correct or add."}`
-          : `The patient is ready and will answer by ${mode === "text" ? "editing the form" : "voice or editing the form"}. Begin now with your brief welcome, then ask for their full name.`;
+          ? `The patient is resuming this intake and will answer by ${mode === "text" ? "editing the form" : "voice or editing the form"}. Already captured: ${capturedContext || "nothing yet"}. Do not ask for captured details again. ${missingRequired.length ? "Give one brief welcome-back sentence, then ask the next missing required question exactly once. Stop speaking immediately after that one question." : "Give one brief welcome-back sentence, then ask exactly once what they want to correct or add. Stop speaking after the question."}`
+          : `Start the intake now. Say only: "Hi, I'm Ditto. What's your full name?"`;
         sendEvent({
           type: "conversation.item.create",
           item: {
@@ -875,9 +996,11 @@ export function PatientIntake() {
             type: "session.update",
             session: sessionResult.session,
           });
-        } else {
-          beginConversation();
         }
+        openingFallbackTimerRef.current = window.setTimeout(
+          beginConversation,
+          sessionResult.provider === "inworld" ? OPENING_FALLBACK_MS * 2 : OPENING_FALLBACK_MS,
+        );
       };
 
       const offer = await peer.createOffer();
@@ -938,8 +1061,10 @@ export function PatientIntake() {
 
     setFinishingIntake(true);
     setError("");
-    sendEvent({ type: "response.cancel" });
-    sendEvent({ type: "output_audio_buffer.clear" });
+    if (responseInProgressRef.current) {
+      sendEvent({ type: "response.cancel" });
+      sendEvent({ type: "output_audio_buffer.clear" });
+    }
     try {
       const review = buildPatientReview(currentPatient);
       const response = await fetch(`/api/patients/${encodeURIComponent(currentPatient.id)}/complete`, {
@@ -984,6 +1109,7 @@ export function PatientIntake() {
     setCaptionFinalized({ patient: true, agent: true });
     setError("");
     setMicMuted(false);
+    micMutedRef.current = false;
     setSessionMode("voice");
     setShowTranscriptHistory(false);
     setSwitchingToVoice(false);
@@ -1013,8 +1139,21 @@ export function PatientIntake() {
     setPhase("idle");
   }, [closeConnections]);
 
+  const submitIntake = useCallback(() => {
+    resetIntake();
+    setShowSubmittedNotice(true);
+    if (submittedNoticeTimerRef.current !== null) {
+      window.clearTimeout(submittedNoticeTimerRef.current);
+    }
+    submittedNoticeTimerRef.current = window.setTimeout(() => {
+      setShowSubmittedNotice(false);
+      submittedNoticeTimerRef.current = null;
+    }, SUBMITTED_NOTICE_MS);
+  }, [resetIntake]);
+
   const toggleMicrophone = useCallback(() => {
     const nextMuted = !micMuted;
+    micMutedRef.current = nextMuted;
     streamRef.current?.getAudioTracks().forEach((track) => {
       track.enabled = !nextMuted;
     });
@@ -1031,8 +1170,11 @@ export function PatientIntake() {
       streamRef.current?.getAudioTracks().forEach((track) => {
         track.enabled = false;
       });
-      if (sessionMode === "voice") setMicMuted(true);
-      if (phase === "speaking" || phase === "thinking") {
+      if (sessionMode === "voice") {
+        micMutedRef.current = true;
+        setMicMuted(true);
+      }
+      if ((phase === "speaking" || phase === "thinking") && responseInProgressRef.current) {
         responseNeededAfterPauseRef.current = true;
         sendEvent({ type: "response.cancel" });
         if (sessionMode === "voice") sendEvent({ type: "output_audio_buffer.clear" });
@@ -1045,6 +1187,7 @@ export function PatientIntake() {
       streamRef.current?.getAudioTracks().forEach((track) => {
         track.enabled = !micMutedBeforePauseRef.current;
       });
+      micMutedRef.current = micMutedBeforePauseRef.current;
       setMicMuted(micMutedBeforePauseRef.current);
     }
     setPhase("listening");
@@ -1088,6 +1231,7 @@ export function PatientIntake() {
         session: { output_modalities: ["audio"] },
       });
       setSessionMode("voice");
+      micMutedRef.current = false;
       setMicMuted(false);
     } catch (voiceError) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -1304,37 +1448,48 @@ export function PatientIntake() {
 
   if (phase === "idle") {
     return (
-      <section className="patient-lobby page-shell">
-        <div className="lobby-copy">
-          <h1>Check in.</h1>
-          <p>Answer a few questions to help your care team prepare for your visit.</p>
-
-          <div className="lobby-actions">
-            <button
-              className="lobby-start-button"
-              type="button"
-              onClick={() => void startIntake("voice")}
-            >
-              Start intake <ArrowRight size={18} />
-            </button>
+      <>
+        {showSubmittedNotice && (
+          <div className="submitted-notice" role="status" aria-live="polite">
+            <CheckCircle2 size={20} aria-hidden="true" />
+            <span>
+              <strong>Submitted</strong>
+              Your intake was sent to your care team.
+            </span>
           </div>
+        )}
+        <section className="patient-lobby page-shell">
+          <div className="lobby-copy">
+            <h1>Check in.</h1>
+            <p>Answer a few questions to help your care team prepare for your visit.</p>
 
-          <div className="lobby-help-row" aria-label="Intake controls">
-            <span><CheckCircle2 size={15} /> About 5 minutes</span>
-          </div>
+            <div className="lobby-actions">
+              <button
+                className="lobby-start-button"
+                type="button"
+                onClick={() => void startIntake("voice")}
+              >
+                Start intake <ArrowRight size={18} />
+              </button>
+            </div>
 
-          <div className="lobby-trust-notes">
-            <p>
-              <LockKeyhole size={16} />
-              <span>Voice recordings are not stored.</span>
-            </p>
-            <p>
-              <ShieldCheck size={16} />
-              <span>A clinician reviews your intake before making care decisions.</span>
-            </p>
+            <div className="lobby-help-row" aria-label="Intake controls">
+              <span><CheckCircle2 size={15} /> About 5 minutes</span>
+            </div>
+
+            <div className="lobby-trust-notes">
+              <p>
+                <LockKeyhole size={16} />
+                <span>Voice recordings are not stored.</span>
+              </p>
+              <p>
+                <ShieldCheck size={16} />
+                <span>A clinician reviews your intake before making care decisions.</span>
+              </p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </>
     );
   }
 
@@ -1431,7 +1586,7 @@ export function PatientIntake() {
             <div className="end-action-stack">
               {intakeComplete ? (
                 <>
-                  <button className="end-restart-button" type="button" onClick={resetIntake}>
+                  <button className="end-restart-button" type="button" onClick={submitIntake}>
                     Submit intake <ArrowRight size={17} />
                   </button>
                   {patient && (

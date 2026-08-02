@@ -2926,6 +2926,47 @@ input:focus-visible {
     #f5f6f2;
 }
 
+.submitted-notice {
+  position: fixed;
+  z-index: 40;
+  top: 88px;
+  left: 50%;
+  display: flex;
+  width: min(520px, calc(100% - 32px));
+  min-height: 62px;
+  padding: 12px 16px;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #b9dfcf;
+  border-radius: 14px;
+  background: #eaf7f0;
+  box-shadow: 0 16px 38px rgba(27, 79, 65, 0.15);
+  color: #1b5747;
+  animation: submitted-notice-in 240ms ease-out both;
+}
+
+.submitted-notice > svg {
+  color: #238264;
+  flex: 0 0 auto;
+}
+
+.submitted-notice span {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.submitted-notice strong {
+  color: #174b3e;
+  font-size: 14px;
+}
+
+@keyframes submitted-notice-in {
+  from { opacity: 0; transform: translate(-50%, -10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
 .product-kicker {
   display: inline-flex;
   align-items: center;
