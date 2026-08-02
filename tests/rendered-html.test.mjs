@@ -209,10 +209,11 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
   assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY|TT_KEY/);
 });
 
-test("keeps the active doctor queue focused on ready and priority intakes", async () => {
-  const [header, doctorClient, waitingSummaryRoute, styles] = await Promise.all([
+test("keeps the doctor queue focused on all active, priority, and seen records", async () => {
+  const [header, doctorClient, patientStore, waitingSummaryRoute, styles] = await Promise.all([
     readFile(new URL("../components/AppHeader.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
@@ -221,15 +222,20 @@ test("keeps the active doctor queue focused on ready and priority intakes", asyn
   assert.match(header, /Doctor view/);
   assert.match(header, /href="\/"/);
   assert.match(header, /Switch to patient intake/);
-  assert.match(doctorClient, /type QueueFilter = "ready" \| "priority" \| "seen"/);
-  assert.match(doctorClient, /useState<QueueFilter>\("ready"\)/);
+  assert.match(doctorClient, /type QueueFilter = "all" \| "priority" \| "seen"/);
+  assert.match(doctorClient, /\{ id: "all", label: "All" \}/);
+  assert.match(doctorClient, /useState<QueueFilter>\("all"\)/);
   assert.match(doctorClient, /item\.status === "ready"/);
-  assert.doesNotMatch(doctorClient, /"all"|"in_progress"|In progress/);
+  assert.doesNotMatch(doctorClient, /\{ id: "ready", label: "Ready" \}|"in_progress"|In progress/);
   assert.match(doctorClient, /aria-expanded=\{waitingBriefExpanded\}/);
   assert.match(doctorClient, /setWaitingBriefExpanded/);
   assert.match(styles, /\.waiting-room-brief\.is-expanded \.waiting-brief-summary/);
   assert.match(styles, /-webkit-line-clamp: unset/);
-  assert.match(doctorClient, /Gender: \$\{chartPatient\.pronouns\}/);
+  assert.match(doctorClient, /displayGender\(chartPatient\.pronouns\)/);
+  assert.doesNotMatch(doctorClient, /Gender: \$\{chartPatient\.pronouns\}/);
+  assert.match(patientStore, /pronouns: "Female"/);
+  assert.match(patientStore, /pronouns: "Male"/);
+  assert.doesNotMatch(patientStore, /pronouns: "she\/her"|pronouns: "he\/him"/);
   assert.doesNotMatch(
     doctorClient,
     /Use the transcript to inspect phrasing|Based on \{patient\.completedFields\} captured fields|Source details available|Conversation trail|Latest source context|Review soon|Routine/,

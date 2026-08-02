@@ -40,7 +40,7 @@ import {
 } from "@/lib/intake";
 import type { VoiceProvider } from "@/lib/voice-provider";
 
-type QueueFilter = "ready" | "priority" | "seen";
+type QueueFilter = "all" | "priority" | "seen";
 type ChartTab = "overview" | "history" | "transcript";
 type WaitingRoomBrief = {
   summary: string;
@@ -105,8 +105,16 @@ function fieldMap(fields: IntakeField[]) {
   return new Map(fields.map((field) => [field.fieldKey, field]));
 }
 
+function displayGender(value: string | null) {
+  if (!value) return "";
+  const normalized = value.trim().toLowerCase();
+  if (["she/her", "she", "female", "woman"].includes(normalized)) return "Female";
+  if (["he/him", "he", "male", "man"].includes(normalized)) return "Male";
+  return value;
+}
+
 const filterLabels: Array<{ id: QueueFilter; label: string }> = [
-  { id: "ready", label: "Ready" },
+  { id: "all", label: "All" },
   { id: "priority", label: "Priority" },
   { id: "seen", label: "Seen" },
 ];
@@ -114,7 +122,7 @@ const filterLabels: Array<{ id: QueueFilter; label: string }> = [
 function matchesQueueFilter(item: PatientListItem, filter: QueueFilter) {
   if (filter === "seen") return item.status === "reviewed";
   if (item.status !== "ready") return false;
-  return filter === "ready" || item.urgency === "priority";
+  return filter === "all" || item.urgency === "priority";
 }
 
 export function DoctorWorkspace() {
@@ -122,7 +130,7 @@ export function DoctorWorkspace() {
   const [selectedId, setSelectedId] = useState("");
   const [patient, setPatient] = useState<Patient | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<QueueFilter>("ready");
+  const [filter, setFilter] = useState<QueueFilter>("all");
   const [tab, setTab] = useState<ChartTab>("overview");
   const [loadingList, setLoadingList] = useState(true);
   const [loadingPatient, setLoadingPatient] = useState(false);
@@ -265,7 +273,7 @@ export function DoctorWorkspace() {
   }, [filter, patients, query]);
 
   const counts = useMemo(() => ({
-    ready: patients.filter((item) => item.status === "ready").length,
+    all: patients.filter((item) => item.status === "ready").length,
     priority: patients.filter(
       (item) => item.status === "ready" && item.urgency === "priority",
     ).length,
@@ -309,7 +317,7 @@ export function DoctorWorkspace() {
         : item
     )));
     setPatient(null);
-    setFilter("ready");
+    setFilter("all");
     setSelectedId(nextReadyPatient?.id || "");
     setTab("overview");
     void loadWaitingBrief();
@@ -530,7 +538,7 @@ export function DoctorWorkspace() {
             ) : filteredPatients.length === 0 ? (
               <div className="empty-queue">
                 <Filter size={22} />
-                <p>{filter === "seen" ? "No seen records match this view." : "No ready patients match this view."}</p>
+                <p>{filter === "seen" ? "No seen records match this view." : "No patients match this view."}</p>
               </div>
             ) : filteredPatients.map((item) => (
               <button
@@ -586,7 +594,7 @@ export function DoctorWorkspace() {
                     </div>
                     <p>
                       {fullDate(chartPatient.dateOfBirth)}
-                      {chartPatient.pronouns ? ` · Gender: ${chartPatient.pronouns}` : ""}
+                      {chartPatient.pronouns ? ` · ${displayGender(chartPatient.pronouns)}` : ""}
                       {` · ${chartPatient.id}`}
                     </p>
                   </div>
@@ -840,18 +848,26 @@ function HistoryTab({ groups }: {
         <section className="history-section" key={section}>
           <div className="history-section-title"><span>{section}</span><small>{fields.filter(({ field }) => field?.value).length}/{fields.length} captured</small></div>
           <div className="history-table">
-            {fields.map(({ definition, field }) => (
-              <div className={`history-row ${field?.value ? "" : "empty"}`} key={definition.key}>
-                <div className="history-label">{definition.label}</div>
-                <div className="history-value">
-                  <p>{field?.value || "Not captured"}</p>
-                  {field?.evidence && <small>Source: “{field.evidence.replace(/^Patient reported:\s*/i, "")}”</small>}
+            {fields.map(({ definition, field }) => {
+              const displayValue = definition.key === "pronouns"
+                ? displayGender(field?.value ?? null)
+                : field?.value;
+              const sourceValue = definition.key === "pronouns"
+                ? displayValue
+                : field?.evidence?.replace(/^Patient reported:\s*/i, "");
+              return (
+                <div className={`history-row ${displayValue ? "" : "empty"}`} key={definition.key}>
+                  <div className="history-label">{definition.label}</div>
+                  <div className="history-value">
+                    <p>{displayValue || "Not captured"}</p>
+                    {field?.evidence && <small>Source: “{sourceValue}”</small>}
+                  </div>
+                  <div className="history-certainty">
+                    {field && displayValue ? <span className={`certainty-${field.certainty}`}><Check size={12} /> {field.certainty}</span> : <span>—</span>}
+                  </div>
                 </div>
-                <div className="history-certainty">
-                  {field?.value ? <span className={`certainty-${field.certainty}`}><Check size={12} /> {field.certainty}</span> : <span>—</span>}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       ))}
