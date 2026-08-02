@@ -15,7 +15,8 @@ test("uses the patient intake as the primary entry point", async () => {
   assert.match(patientHeader, /Patient intake/);
   assert.match(patientHeader, /href="\/doctor"/);
   assert.match(patientHeader, /Switch to doctor view/);
-  assert.ok(patientHeader.indexOf("patient-view-switch") < patientHeader.indexOf("patient-header-meta"));
+  assert.ok(patientHeader.indexOf("patient-header-meta") < patientHeader.indexOf("patient-view-switch"));
+  assert.ok(patientHeader.indexOf("patient-view-switch") < patientHeader.indexOf("<time"));
   assert.match(patientHeader, /Intl\.DateTimeFormat/);
   assert.match(patientHeader, /Intl\.DateTimeFormat\("en-US"/);
   assert.match(patientHeader, /America\/Los_Angeles/);
@@ -226,8 +227,9 @@ test("keeps the doctor queue focused on all active, priority, and seen records",
   assert.match(header, /href="\/"/);
   assert.match(header, /Switch to patient intake/);
   assert.match(header, /DoctorHeaderClock/);
-  assert.ok(header.indexOf("view-switch-link") < header.indexOf("header-nav"));
-  assert.ok(header.indexOf("doctor-voice-engine-control") < header.indexOf("<DoctorHeaderClock"));
+  assert.ok(header.indexOf("header-nav") < header.indexOf("view-switch-link"));
+  assert.ok(header.indexOf("doctor-voice-engine-control") < header.indexOf("view-switch-link"));
+  assert.ok(header.indexOf("view-switch-link") < header.indexOf("<DoctorHeaderClock"));
   assert.match(headerClock, /Intl\.DateTimeFormat/);
   assert.match(headerClock, /Intl\.DateTimeFormat\("en-US"/);
   assert.match(headerClock, /America\/Los_Angeles/);

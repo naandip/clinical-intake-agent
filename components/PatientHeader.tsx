@@ -38,6 +38,9 @@ export function PatientHeader() {
             <span className="patient-brand-name">Ditto</span>
             <span className="patient-brand-label">Patient intake</span>
           </div>
+        </div>
+
+        <div className="patient-header-meta">
           <Link
             href="/doctor"
             className="view-switch-link patient-view-switch"
@@ -46,9 +49,6 @@ export function PatientHeader() {
             <ArrowRightLeft size={15} />
             <span>Switch to doctor view</span>
           </Link>
-        </div>
-
-        <div className="patient-header-meta">
           <time dateTime={now.toISOString()} suppressHydrationWarning>
             <span suppressHydrationWarning>{dateTime.date}</span>
             <strong suppressHydrationWarning><Clock3 size={15} /> {dateTime.time}</strong>

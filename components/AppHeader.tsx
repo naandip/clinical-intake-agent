@@ -12,7 +12,10 @@ export function AppHeader({ minimal = false, voiceEngineHost = false }: { minima
             <span className="brand-name">Ditto</span>
             <span className="brand-view-label">Doctor view</span>
           </Link>
-          {!minimal && (
+        </div>
+        {!minimal && (
+          <div className="header-nav" aria-label="Doctor controls">
+            {voiceEngineHost && <div id="doctor-voice-engine-control" />}
             <Link
               href="/"
               className="view-switch-link"
@@ -21,11 +24,6 @@ export function AppHeader({ minimal = false, voiceEngineHost = false }: { minima
               <ArrowRightLeft size={15} />
               <span>Switch to patient intake</span>
             </Link>
-          )}
-        </div>
-        {!minimal && (
-          <div className="header-nav" aria-label="Doctor controls">
-            {voiceEngineHost && <div id="doctor-voice-engine-control" />}
             <DoctorHeaderClock />
           </div>
         )}
