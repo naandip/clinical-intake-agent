@@ -205,3 +205,28 @@ test("supports both voice engines and the compact Tenstorrent clinician brief", 
   assert.match(styles, /-webkit-line-clamp: 1/);
   assert.doesNotMatch(`${patientClient}\n${doctorClient}`, /OPENAI_KEY|INWORLD_API_KEY|TT_KEY/);
 });
+
+test("keeps the doctor workspace focused on ready and priority intakes", async () => {
+  const [header, doctorClient, waitingSummaryRoute, styles] = await Promise.all([
+    readFile(new URL("../components/AppHeader.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/DoctorWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/doctor/waiting-summary/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.doesNotMatch(header, /Switch view|Clinical queue/);
+  assert.match(doctorClient, /type QueueFilter = "ready" \| "priority"/);
+  assert.match(doctorClient, /item\.status === "ready"/);
+  assert.doesNotMatch(doctorClient, /"all"|"in_progress"|In progress/);
+  assert.match(doctorClient, /aria-expanded=\{waitingBriefExpanded\}/);
+  assert.match(doctorClient, /setWaitingBriefExpanded/);
+  assert.match(styles, /\.waiting-room-brief\.is-expanded \.waiting-brief-summary/);
+  assert.match(styles, /-webkit-line-clamp: unset/);
+  assert.match(doctorClient, /Gender: \$\{chartPatient\.pronouns\}/);
+  assert.doesNotMatch(
+    doctorClient,
+    /Use the transcript to inspect phrasing|Based on \{patient\.completedFields\} captured fields|Source details available|Conversation trail|Latest source context|Review soon|Routine/,
+  );
+  assert.match(waitingSummaryRoute, /patient\.status === "ready"/);
+  assert.doesNotMatch(waitingSummaryRoute, /still in progress/);
+});

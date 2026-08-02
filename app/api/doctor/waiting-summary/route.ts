@@ -37,15 +37,15 @@ function upstreamError(payload: TenstorrentCompletion) {
 
 export async function POST() {
   try {
-    const waitingPatients = (await listPatients()).filter(
-      (patient) => patient.status !== "reviewed",
+    const readyPatients = (await listPatients()).filter(
+      (patient) => patient.status === "ready",
     );
     const generatedAt = new Date().toISOString();
 
-    if (waitingPatients.length === 0) {
+    if (readyPatients.length === 0) {
       return Response.json(
         {
-          summary: "No patients are currently waiting for intake review.",
+          summary: "No completed intakes are currently ready for review.",
           patientCount: 0,
           model: TENSTORRENT_MODEL,
           generatedAt,
@@ -76,13 +76,13 @@ export async function POST() {
             {
               role: "system",
               content:
-                "You write a compact waiting-room operations brief for a clinician. Use 2 or 3 short sentences and no more than 75 words. Lead with priority patients, then say which intakes are ready versus still in progress, then mention lower-acuity patients. Use names and only the supplied facts. Do not diagnose, invent facts, use markdown, add a heading, or include a generic disclaimer.",
+                "You write a compact ready-intake operations brief for a clinician. Use 2 or 3 short sentences and no more than 75 words. Lead with priority patients, then summarize the remaining ready patients. Use names and only the supplied facts. Do not mention incomplete or reviewed intakes. Do not diagnose, invent facts, use markdown, add a heading, or include a generic disclaimer.",
             },
             {
               role: "user",
               content: JSON.stringify({
                 generatedAt,
-                waitingPatients: waitingPatients.map((patient) => ({
+                readyPatients: readyPatients.map((patient) => ({
                   id: patient.id,
                   name: patient.displayName,
                   status: patient.status,
@@ -142,7 +142,7 @@ export async function POST() {
     return Response.json(
       {
         summary,
-        patientCount: waitingPatients.length,
+        patientCount: readyPatients.length,
         model: TENSTORRENT_MODEL,
         generatedAt,
       },

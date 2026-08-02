@@ -6,11 +6,11 @@ import {
   ArrowUpRight,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleUserRound,
   ClipboardCheck,
   Clock3,
-  FileText,
   Filter,
   HeartPulse,
   History,
@@ -38,7 +38,7 @@ import {
 } from "@/lib/intake";
 import type { VoiceProvider } from "@/lib/voice-provider";
 
-type QueueFilter = "all" | "ready" | "in_progress" | "priority";
+type QueueFilter = "ready" | "priority";
 type ChartTab = "overview" | "history" | "transcript";
 type WaitingRoomBrief = {
   summary: string;
@@ -89,9 +89,7 @@ function fieldMap(fields: IntakeField[]) {
 }
 
 const filterLabels: Array<{ id: QueueFilter; label: string }> = [
-  { id: "all", label: "All" },
   { id: "ready", label: "Ready" },
-  { id: "in_progress", label: "In progress" },
   { id: "priority", label: "Priority" },
 ];
 
@@ -100,7 +98,7 @@ export function DoctorWorkspace() {
   const [selectedId, setSelectedId] = useState("");
   const [patient, setPatient] = useState<Patient | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<QueueFilter>("all");
+  const [filter, setFilter] = useState<QueueFilter>("ready");
   const [tab, setTab] = useState<ChartTab>("overview");
   const [loadingList, setLoadingList] = useState(true);
   const [loadingPatient, setLoadingPatient] = useState(false);
@@ -119,6 +117,7 @@ export function DoctorWorkspace() {
   const [waitingBrief, setWaitingBrief] = useState<WaitingRoomBrief | null>(null);
   const [loadingWaitingBrief, setLoadingWaitingBrief] = useState(true);
   const [waitingBriefError, setWaitingBriefError] = useState("");
+  const [waitingBriefExpanded, setWaitingBriefExpanded] = useState(false);
 
   const loadVoiceSettings = useCallback(async () => {
     setLoadingSettings(true);
@@ -142,8 +141,13 @@ export function DoctorWorkspace() {
     if (!silent) setLoadingList(true);
     try {
       const result = await getJson<{ patients: PatientListItem[] }>("/api/patients");
-      setPatients(result.patients);
-      setSelectedId((current) => current || result.patients[0]?.id || "");
+      const readyPatients = result.patients.filter((item) => item.status === "ready");
+      setPatients(readyPatients);
+      setSelectedId((current) => (
+        readyPatients.some((item) => item.id === current)
+          ? current
+          : readyPatients[0]?.id || ""
+      ));
       setLastRefresh(new Date());
       setError("");
     } catch (listError) {
@@ -223,9 +227,7 @@ export function DoctorWorkspace() {
   const filteredPatients = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return patients.filter((item) => {
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "priority" ? item.urgency === "priority" : item.status === filter);
+      const matchesFilter = filter === "ready" || item.urgency === "priority";
       const matchesQuery = !needle || [
         item.displayName,
         item.primaryConcern,
@@ -237,12 +239,11 @@ export function DoctorWorkspace() {
   }, [filter, patients, query]);
 
   const counts = useMemo(() => ({
-    all: patients.length,
-    ready: patients.filter((item) => item.status === "ready").length,
-    in_progress: patients.filter((item) => item.status === "in_progress").length,
+    ready: patients.length,
     priority: patients.filter((item) => item.urgency === "priority").length,
   }), [patients]);
 
+  const chartPatient = patient?.id === selectedId ? patient : null;
   const values = useMemo(() => fieldMap(patient?.fields ?? []), [patient]);
   const historyGroups = useMemo(() => {
     return INTAKE_FIELD_DEFINITIONS.reduce<Record<string, Array<{
@@ -402,7 +403,13 @@ export function DoctorWorkspace() {
 
       {error && <div className="inline-alert doctor-alert page-shell"><AlertCircle size={17} /><span>{error}</span></div>}
 
-      <section className="waiting-room-brief page-shell" aria-label="Queue brief">
+      <button
+        className={`waiting-room-brief page-shell ${waitingBriefExpanded ? "is-expanded" : ""}`}
+        type="button"
+        aria-expanded={waitingBriefExpanded}
+        aria-controls="waiting-room-brief-summary"
+        onClick={() => setWaitingBriefExpanded((current) => !current)}
+      >
         <div className="waiting-brief-icon"><Sparkles size={19} /></div>
         <div className="waiting-brief-content">
           <div className="waiting-brief-title">
@@ -413,24 +420,25 @@ export function DoctorWorkspace() {
           </div>
 
           {loadingWaitingBrief && !waitingBrief ? (
-            <p className="waiting-brief-status"><LoaderCircle className="spin" size={15} /> Reading the waiting room…</p>
+            <p className="waiting-brief-status" id="waiting-room-brief-summary"><LoaderCircle className="spin" size={15} /> Reading the waiting room…</p>
           ) : waitingBrief ? (
-            <p className="waiting-brief-summary">{waitingBrief.summary}</p>
+            <p className="waiting-brief-summary" id="waiting-room-brief-summary">{waitingBrief.summary}</p>
           ) : (
-            <p className="waiting-brief-summary is-unavailable">The queue brief is temporarily unavailable.</p>
+            <p className="waiting-brief-summary is-unavailable" id="waiting-room-brief-summary">The queue brief is temporarily unavailable.</p>
           )}
 
           <div className="waiting-brief-meta">
             {waitingBrief && (
               <>
-                <span>{waitingBrief.patientCount} patient{waitingBrief.patientCount === 1 ? "" : "s"} waiting</span>
+                <span>{waitingBrief.patientCount} patient{waitingBrief.patientCount === 1 ? "" : "s"} ready for review</span>
                 <span>Generated {shortTime(waitingBrief.generatedAt)}</span>
               </>
             )}
             {waitingBriefError && <span className="waiting-brief-error"><AlertCircle size={13} /> {waitingBriefError}</span>}
           </div>
         </div>
-      </section>
+        <ChevronDown className="waiting-brief-chevron" size={17} aria-hidden="true" />
+      </button>
 
       <div className="clinical-workspace page-shell">
         <aside className="patient-queue">
@@ -466,7 +474,7 @@ export function DoctorWorkspace() {
             {loadingList && patients.length === 0 ? (
               <div className="queue-loading"><LoaderCircle className="spin" size={22} /> Loading the queue…</div>
             ) : filteredPatients.length === 0 ? (
-              <div className="empty-queue"><Filter size={22} /><p>No patients match this view.</p></div>
+              <div className="empty-queue"><Filter size={22} /><p>No ready patients match this view.</p></div>
             ) : filteredPatients.map((item) => (
               <button
                 type="button"
@@ -485,9 +493,8 @@ export function DoctorWorkspace() {
                   </span>
                   <span className="patient-concern">{item.primaryConcern}</span>
                   <span className="patient-row-meta">
-                    <span className={`status-pill status-${item.status}`}>{item.status.replace("_", " ")}</span>
-                    {item.urgency !== "routine" && (
-                      <span className={`urgency-label urgency-${item.urgency}`}>{item.urgency}</span>
+                    {item.urgency === "priority" && (
+                      <span className="urgency-label urgency-priority">Priority</span>
                     )}
                     <span>{item.completedFields}/{item.totalFields} fields</span>
                   </span>
@@ -503,32 +510,31 @@ export function DoctorWorkspace() {
         </aside>
 
         <article className="patient-chart">
-          {loadingPatient && !patient ? (
+          {loadingPatient && !chartPatient ? (
             <div className="chart-loading"><LoaderCircle className="spin" size={28} /><p>Opening patient chart…</p></div>
-          ) : !patient ? (
+          ) : !chartPatient ? (
             <div className="chart-empty"><CircleUserRound size={38} /><h2>Select a patient</h2><p>The full intake will open here.</p></div>
           ) : (
             <>
               <div className="chart-header">
                 <div className="chart-identity">
-                  <span className={`chart-avatar urgency-${patient.urgency}`}>{initials(patient.displayName)}</span>
+                  <span className={`chart-avatar urgency-${chartPatient.urgency}`}>{initials(chartPatient.displayName)}</span>
                   <div>
                     <div className="identity-name-line">
-                      <h2>{patient.displayName}</h2>
-                      <span className={`status-pill status-${patient.status}`}>{patient.status.replace("_", " ")}</span>
+                      <h2>{chartPatient.displayName}</h2>
                     </div>
                     <p>
-                      {fullDate(patient.dateOfBirth)}
-                      {patient.pronouns ? ` · ${patient.pronouns}` : ""}
-                      {` · ${patient.id}`}
+                      {fullDate(chartPatient.dateOfBirth)}
+                      {chartPatient.pronouns ? ` · Gender: ${chartPatient.pronouns}` : ""}
+                      {` · ${chartPatient.id}`}
                     </p>
                   </div>
                 </div>
                 <div className="chart-header-meta">
-                  <span className={`priority-chip priority-${patient.urgency}`}>
-                    <span /> {patient.urgency === "priority" ? "Priority review" : patient.urgency === "soon" ? "Review soon" : "Routine"}
-                  </span>
-                  <small><Clock3 size={14} /> Updated {shortTime(patient.updatedAt)}</small>
+                  {chartPatient.urgency === "priority" && (
+                    <span className="priority-chip"><span /> Priority</span>
+                  )}
+                  <small><Clock3 size={14} /> Updated {shortTime(chartPatient.updatedAt)}</small>
                 </div>
               </div>
 
@@ -537,23 +543,23 @@ export function DoctorWorkspace() {
                   <ClipboardCheck size={16} /> Overview
                 </button>
                 <button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>
-                  <History size={16} /> Full history <span>{patient.fields.length}</span>
+                  <History size={16} /> Full history <span>{chartPatient.fields.length}</span>
                 </button>
                 <button type="button" className={tab === "transcript" ? "active" : ""} onClick={() => setTab("transcript")}>
-                  <MessageSquareText size={16} /> Transcript <span>{patient.transcript.length}</span>
+                  <MessageSquareText size={16} /> Transcript <span>{chartPatient.transcript.length}</span>
                 </button>
               </div>
 
               <div className="chart-content">
                 {loadingPatient && <div className="chart-refreshing"><LoaderCircle className="spin" size={14} /> Updating</div>}
                 {tab === "overview" && (
-                  <OverviewTab patient={patient} values={values} />
+                  <OverviewTab patient={chartPatient} values={values} />
                 )}
                 {tab === "history" && (
                   <HistoryTab groups={historyGroups} />
                 )}
                 {tab === "transcript" && (
-                  <TranscriptTab patient={patient} />
+                  <TranscriptTab patient={chartPatient} />
                 )}
               </div>
             </>
@@ -580,10 +586,6 @@ function OverviewTab({ patient, values }: { patient: Patient; values: Map<Intake
         <div className="section-label"><Sparkles size={15} /> AI-organized intake summary</div>
         <h3>{patient.primaryConcern}</h3>
         <p>{patient.summary}</p>
-        <div className="summary-footer">
-          <span><FileText size={15} /> Based on {patient.completedFields} captured fields</span>
-          <span><Check size={15} /> Source details available</span>
-        </div>
       </section>
 
       <section className={`routing-card routing-${patient.urgency}`}>
@@ -615,22 +617,6 @@ function OverviewTab({ patient, values }: { patient: Patient; values: Map<Intake
         </div>
       </section>
 
-      <section className="source-preview">
-        <div className="section-heading-row">
-          <div><span className="section-label">Conversation trail</span><h3>Latest source context</h3></div>
-          <span>{patient.transcript.length} turns</span>
-        </div>
-        {patient.transcript.length > 0 ? (
-          <div className="mini-transcript">
-            {patient.transcript.slice(-3).map((entry) => (
-              <div key={entry.id} className={`mini-turn ${entry.speaker}`}>
-                <span>{entry.speaker === "patient" ? initials(patient.displayName) : "N"}</span>
-                <p>{entry.text}</p>
-              </div>
-            ))}
-          </div>
-        ) : <p className="empty-copy">No transcript turns have been saved yet.</p>}
-      </section>
     </div>
   );
 }
@@ -675,7 +661,6 @@ function TranscriptTab({ patient }: { patient: Patient }) {
     <div className="transcript-layout">
       <div className="transcript-intro">
         <div><span className="section-label">Source conversation</span><h3>Voice intake transcript</h3></div>
-        <p>Use the transcript to inspect phrasing and verify the structured summary.</p>
       </div>
       {patient.transcript.length > 0 ? (
         <div className="transcript-timeline">
