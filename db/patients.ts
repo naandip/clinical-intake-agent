@@ -356,6 +356,36 @@ export async function getPatient(patientId: string): Promise<Patient | null> {
   };
 }
 
+export async function deletePatient(
+  patientId: string,
+  expectedDisplayName: string,
+): Promise<"deleted" | "not_found" | "name_mismatch"> {
+  await ensureDatabase();
+  const database = getD1();
+  const patient = await database
+    .prepare("SELECT display_name FROM patients WHERE id = ?")
+    .bind(patientId)
+    .first<{ display_name: string }>();
+
+  if (!patient) return "not_found";
+  if (patient.display_name !== expectedDisplayName.trim()) return "name_mismatch";
+
+  await database.batch([
+    database
+      .prepare("DELETE FROM clinician_records WHERE patient_id = ?")
+      .bind(patientId),
+    database
+      .prepare("DELETE FROM transcript_entries WHERE patient_id = ?")
+      .bind(patientId),
+    database
+      .prepare("DELETE FROM intake_fields WHERE patient_id = ?")
+      .bind(patientId),
+    database.prepare("DELETE FROM patients WHERE id = ?").bind(patientId),
+  ]);
+
+  return "deleted";
+}
+
 export async function createPatient(): Promise<Patient> {
   await ensureDatabase();
   const database = getD1();

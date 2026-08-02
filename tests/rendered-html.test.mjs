@@ -327,3 +327,19 @@ test("persists clinician records and isolates seen patients behind the Seen tab"
   assert.match(styles, /\.clinical-record-card/);
   assert.match(styles, /\.move-to-seen/);
 });
+
+test("deletes one confirmed patient record and all of its linked clinical data", async () => {
+  const [patientRoute, patientStore] = await Promise.all([
+    readFile(new URL("../app/api/patients/[id]/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/patients.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(patientRoute, /export async function DELETE/);
+  assert.match(patientRoute, /expectedDisplayName/);
+  assert.match(patientRoute, /name_mismatch/);
+  assert.match(patientStore, /patient\.display_name !== expectedDisplayName\.trim\(\)/);
+  for (const table of ["clinician_records", "transcript_entries", "intake_fields"]) {
+    assert.match(patientStore, new RegExp(`DELETE FROM ${table} WHERE patient_id = \\?`));
+  }
+  assert.match(patientStore, /DELETE FROM patients WHERE id = \?/);
+});

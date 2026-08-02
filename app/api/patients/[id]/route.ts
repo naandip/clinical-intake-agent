@@ -1,4 +1,4 @@
-import { applyIntakeChanges, getPatient } from "@/db/patients";
+import { applyIntakeChanges, deletePatient, getPatient } from "@/db/patients";
 import { INTAKE_FIELD_MAP, type IntakeChange } from "@/lib/intake";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -54,5 +54,35 @@ export async function PATCH(request: Request, context: RouteContext) {
       { error: message },
       { status: message.includes("not found") ? 404 : 500 },
     );
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    const payload = (await request.json().catch(() => null)) as {
+      expectedDisplayName?: unknown;
+    } | null;
+    if (typeof payload?.expectedDisplayName !== "string" || !payload.expectedDisplayName.trim()) {
+      return Response.json(
+        { error: "The patient name is required to confirm this deletion." },
+        { status: 400 },
+      );
+    }
+
+    const result = await deletePatient(id, payload.expectedDisplayName);
+    if (result === "not_found") {
+      return Response.json({ error: "Patient not found." }, { status: 404 });
+    }
+    if (result === "name_mismatch") {
+      return Response.json(
+        { error: "The patient name did not match this record." },
+        { status: 409 },
+      );
+    }
+
+    return Response.json({ deleted: true, patientId: id });
+  } catch (error) {
+    return Response.json({ error: errorMessage(error) }, { status: 500 });
   }
 }
